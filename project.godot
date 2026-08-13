@@ -23,6 +23,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameState="*res://scripts/autoload/game_state.gd"
+VisualTheme="*res://scripts/autoload/visual_theme.gd"
 
 [display]
 

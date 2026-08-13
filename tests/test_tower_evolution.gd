@@ -13,11 +13,19 @@ static func run_all() -> Array[Dictionary]:
 	return results
 
 
+static func _enter_tree(node: Node) -> Node:
+	var host := Node.new()
+	host.name = "TestHost"
+	Engine.get_main_loop().root.add_child(host)
+	host.add_child(node)
+	return host
+
+
 static func _test_archer_evolution() -> Dictionary:
 	var tower: Node2D = ArcherScene.instantiate()
+	var host := _enter_tree(tower)
 	var base_dmg: float = tower.get("damage")
 
-	# Force 1 evolution point
 	if tower.get("feats") != null:
 		tower.get("feats").pending_evolution_points = 1
 
@@ -30,15 +38,15 @@ static func _test_archer_evolution() -> Dictionary:
 	var applied_evos: Array = tower.get("applied_evolutions")
 	var pass_stats: bool = new_dmg > base_dmg and applied_evos.has(&"marksman")
 
-	tower.free()
+	host.queue_free()
 	return { "name": "Archer Tower Marksman Evolution", "passed": pass_applied and pass_stats }
 
 
 static func _test_frost_evolution() -> Dictionary:
 	var tower: Node2D = FrostScene.instantiate()
+	var host := _enter_tree(tower)
 	var base_slow: float = tower.get("slow_factor")
 
-	# Force 1 evolution point
 	if tower.get("feats") != null:
 		tower.get("feats").pending_evolution_points = 1
 
@@ -51,5 +59,5 @@ static func _test_frost_evolution() -> Dictionary:
 	var applied_evos: Array = tower.get("applied_evolutions")
 	var pass_slow: bool = new_slow < base_slow and applied_evos.has(&"glacier")
 
-	tower.free()
+	host.queue_free()
 	return { "name": "Frost Tower Glacier Evolution", "passed": pass_applied and pass_slow }

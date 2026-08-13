@@ -1,22 +1,6 @@
-[gd_scene load_steps=3 format=3 uid="uid://hud_main"]
+[gd_scene load_steps=2 format=3 uid="uid://hud_main"]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
-bg_color = Color(0.08, 0.1, 0.14, 0.92)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.35, 0.55, 0.45, 0.8)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-content_margin_left = 10.0
-content_margin_top = 8.0
-content_margin_right = 10.0
-content_margin_bottom = 8.0
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
@@ -31,42 +15,51 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
 
-[node name="TopBar" type="HBoxContainer" parent="Root"]
+[node name="TopBar" type="PanelContainer" parent="Root"]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_left = 16.0
 offset_top = 12.0
 offset_right = -16.0
-offset_bottom = 48.0
+offset_bottom = 64.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/separation = 24
 
-[node name="GoldLabel" type="Label" parent="Root/TopBar"]
+[node name="Margin" type="MarginContainer" parent="Root/TopBar"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "Gold: 0"
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
 
-[node name="LivesLabel" type="Label" parent="Root/TopBar"]
+[node name="Row" type="HBoxContainer" parent="Root/TopBar/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "Lives: 0"
+theme_override_constants/separation = 28
 
-[node name="WaveLabel" type="Label" parent="Root/TopBar"]
+[node name="GoldLabel" type="Label" parent="Root/TopBar/Margin/Row"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "Wave: 0"
+text = "◈ 0"
 
-[node name="HintLabel" type="Label" parent="Root/TopBar"]
+[node name="LivesLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+mouse_filter = 2
+text = "♥ 20"
+
+[node name="WaveLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+mouse_filter = 2
+text = "Wave 0 / 8"
+
+[node name="HintLabel" type="Label" parent="Root/TopBar/Margin/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 horizontal_alignment = 2
-text = "Hints"
+text = "1/2 tower · B place · Space wave"
 
 [node name="StatusLabel" type="Label" parent="Root"]
 layout_mode = 1
@@ -74,53 +67,58 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
+offset_left = 20.0
 offset_top = -36.0
-offset_right = -16.0
-offset_bottom = -8.0
+offset_right = -20.0
+offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "Build towers, then press Space / Start Wave."
+text = "Build your first lantern-ward."
 
-[node name="BuildPalette" type="HBoxContainer" parent="Root"]
+[node name="BuildPalette" type="PanelContainer" parent="Root"]
 z_index = 20
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 16.0
-offset_top = -100.0
-offset_right = 520.0
-offset_bottom = -44.0
+offset_top = -118.0
+offset_right = 560.0
+offset_bottom = -42.0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 12
 
-[node name="ArcherBtn" type="Button" parent="Root/BuildPalette"]
-custom_minimum_size = Vector2(120, 44)
+[node name="Margin" type="MarginContainer" parent="Root/BuildPalette"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="Row" type="HBoxContainer" parent="Root/BuildPalette/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="ArcherBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 mouse_filter = 0
-text = "Archer ($50) [1]"
+text = "Archer  $50"
 
-[node name="FrostBtn" type="Button" parent="Root/BuildPalette"]
-custom_minimum_size = Vector2(120, 44)
+[node name="FrostBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 mouse_filter = 0
-text = "Frost ($60) [2]"
+text = "Frost  $60"
 
-[node name="NextWaveBtn" type="Button" parent="Root/BuildPalette"]
-custom_minimum_size = Vector2(150, 44)
+[node name="NextWaveBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
+custom_minimum_size = Vector2(170, 48)
 layout_mode = 2
 mouse_filter = 0
-text = "Start Wave [Space]"
-
-[node name="TestBtn" type="Button" parent="Root/BuildPalette"]
-custom_minimum_size = Vector2(90, 44)
-layout_mode = 2
-mouse_filter = 0
-text = "Tests"
+text = "Start Wave"
 
 [node name="Banner" type="PanelContainer" parent="Root"]
 visible = false
@@ -129,20 +127,17 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -220.0
-offset_top = 56.0
-offset_right = 220.0
-offset_bottom = 104.0
+offset_left = -260.0
+offset_top = 78.0
+offset_right = 260.0
+offset_bottom = 132.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="BannerText" type="Label" parent="Root/Banner"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
-theme_override_font_sizes/font_size = 18
-text = "FEAT UNLOCKED!"
+text = "FEAT UNLOCKED"
 horizontal_alignment = 1
 
 [node name="TowerPanel" type="PanelContainer" parent="Root"]
@@ -153,30 +148,28 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -360.0
-offset_top = 64.0
+offset_top = 78.0
 offset_right = -16.0
-offset_bottom = 420.0
+offset_bottom = 470.0
 grow_horizontal = 0
 mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="Margin" type="MarginContainer" parent="Root/TowerPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
 
 [node name="VBox" type="VBoxContainer" parent="Root/TowerPanel/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="TowerTitle" type="Label" parent="Root/TowerPanel/Margin/VBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 20
 text = "Tower"
 
 [node name="EvoPoints" type="Label" parent="Root/TowerPanel/Margin/VBox"]
@@ -187,7 +180,7 @@ text = "Evolution points: 0"
 [node name="FeatList" type="VBoxContainer" parent="Root/TowerPanel/Margin/VBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 8
 
 [node name="EvolutionModal" type="PanelContainer" parent="Root"]
 visible = false
@@ -198,42 +191,108 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -280.0
-offset_top = -160.0
-offset_right = 280.0
-offset_bottom = 160.0
+offset_left = -320.0
+offset_top = -210.0
+offset_right = 320.0
+offset_bottom = 210.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="Margin" type="MarginContainer" parent="Root/EvolutionModal"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
 
 [node name="VBox" type="VBoxContainer" parent="Root/EvolutionModal/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="Title" type="Label" parent="Root/EvolutionModal/Margin/VBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 22
-text = "Choose evolution"
+text = "Evolution Unlocked"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Root/EvolutionModal/Margin/VBox"]
 layout_mode = 2
 mouse_filter = 2
-text = "A feat unlocked an evolution point. Pick a branch."
+text = "A feat forged a new path. Choose a branch."
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="Buttons" type="VBoxContainer" parent="Root/EvolutionModal/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
+
+[node name="TitleOverlay" type="ColorRect" parent="Root"]
+z_index = 100
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.03, 0.05, 0.05, 0.82)
+
+[node name="Center" type="CenterContainer" parent="Root/TitleOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Root/TitleOverlay/Center"]
+custom_minimum_size = Vector2(520, 340)
+layout_mode = 2
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Root/TitleOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 28
+
+[node name="VBox" type="VBoxContainer" parent="Root/TitleOverlay/Center/Card/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Brand" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
+layout_mode = 2
+text = "JUST ANOTHER TD"
+horizontal_alignment = 1
+
+[node name="Tagline" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
+layout_mode = 2
+text = "Towers earn their legends."
+horizontal_alignment = 1
+
+[node name="Blurb" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
+layout_mode = 2
+text = "Hold the lantern road. Complete feats in battle, then choose how each tower evolves."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Spacer" type="Control" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PlayBtn" type="Button" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Begin Siege"
+
+[node name="ControlsHint" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
+layout_mode = 2
+text = "1 Archer · 2 Frost · B place · Space wave · Esc deselect"
+horizontal_alignment = 1
+autowrap_mode = 3

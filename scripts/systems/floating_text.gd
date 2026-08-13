@@ -25,11 +25,15 @@ static func spawn_notice(parent: Node, pos: Vector2, text: String, color: Color 
 func setup_damage(amount: float, color: Color, is_crit: bool) -> void:
 	if label == null:
 		await ready
+	if VisualTheme.ui_font:
+		label.add_theme_font_override("font", VisualTheme.ui_font)
 	label.text = str(roundi(amount))
 	label.modulate = color
 	if is_crit:
 		label.text += "!"
 		label.scale = Vector2(1.4, 1.4)
+		if VisualTheme.display_font:
+			label.add_theme_font_override("font", VisualTheme.display_font)
 
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(self, "position:y", position.y - 35.0, 0.65).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -40,6 +44,8 @@ func setup_damage(amount: float, color: Color, is_crit: bool) -> void:
 func setup_notice(text: String, color: Color) -> void:
 	if label == null:
 		await ready
+	if VisualTheme.display_font:
+		label.add_theme_font_override("font", VisualTheme.display_font)
 	label.text = text
 	label.modulate = color
 	label.scale = Vector2(1.2, 1.2)

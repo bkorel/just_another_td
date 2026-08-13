@@ -34,9 +34,10 @@ func _ready() -> void:
 	GameState.evolution_available.connect(_on_evolution_available)
 	GameState.placement_type_changed.connect(_on_placement_type_changed)
 	_update_ghost()
+	_dress_map()
 	_spawn_ambient_particles()
 	call_deferred("_spawn_boot_tower")
-	hud.show_status("Space=wave, B=build at cursor, LMB on map=build/select")
+	hud.show_status("Place towers, then start the wave.")
 
 
 func _spawn_boot_tower() -> void:
@@ -45,11 +46,11 @@ func _spawn_boot_tower() -> void:
 		GameState.set_placement_type(&"archer")
 		try_place_tower(boot_pos)
 		_deselect()
-		hud.show_status("Boot tower at (400,90). Press Space to start wave, or B to build.")
+		hud.show_status("A starting Archer ward is ready. Begin Siege, then hold the road.")
 
 
 func _process(_delta: float) -> void:
-	var can_build := _can_build_now()
+	var can_build := _can_build_now() and GameState.gameplay_started
 	var now_ms := Time.get_ticks_msec()
 	var show_ghost := _placing and can_build and now_ms >= _hide_ghost_until_ms
 	if show_ghost:
@@ -57,15 +58,17 @@ func _process(_delta: float) -> void:
 		placement_ghost.global_position = get_global_mouse_position()
 		var valid := can_place_at(placement_ghost.global_position)
 		if GameState.selected_placement_type == &"frost":
-			placement_ghost.color = Color(0.3, 0.8, 1.2, 0.35) if valid else Color(0.9, 0.3, 0.3, 0.35)
+			placement_ghost.color = Color(VisualTheme.FROST.r, VisualTheme.FROST.g, VisualTheme.FROST.b, 0.4) if valid else Color(VisualTheme.DANGER.r, VisualTheme.DANGER.g, VisualTheme.DANGER.b, 0.4)
 		else:
-			placement_ghost.color = Color(0.4, 0.9, 0.5, 0.35) if valid else Color(0.9, 0.3, 0.3, 0.35)
+			placement_ghost.color = Color(VisualTheme.EMBER.r, VisualTheme.EMBER.g, VisualTheme.EMBER.b, 0.4) if valid else Color(VisualTheme.DANGER.r, VisualTheme.DANGER.g, VisualTheme.DANGER.b, 0.4)
 	else:
 		placement_ghost.visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if GameState.phase == GameState.Phase.WON or GameState.phase == GameState.Phase.LOST:
+		return
+	if not GameState.gameplay_started:
 		return
 
 	# Keyboard only here. Map LMB is handled by HUD Root `_gui_input`
@@ -212,25 +215,71 @@ func _on_placement_type_changed(_type_id: StringName) -> void:
 func _update_ghost() -> void:
 	if GameState.selected_placement_type == &"frost":
 		placement_ghost.polygon = PackedVector2Array([
-			Vector2(0, -16), Vector2(10, 0), Vector2(0, 12), Vector2(-10, 0)
+			Vector2(0, -18), Vector2(9, -2), Vector2(0, 12), Vector2(-9, -2)
 		])
 	else:
 		placement_ghost.polygon = PackedVector2Array([
-			Vector2(0, -18), Vector2(16, 10), Vector2(0, 6), Vector2(-16, 10)
+			Vector2(0, -20), Vector2(12, 4), Vector2(6, 10), Vector2(-6, 10), Vector2(-12, 4)
 		])
 
 
+func _dress_map() -> void:
+	var path_pts := PackedVector2Array([
+		Vector2(0, 360), Vector2(220, 220), Vector2(480, 180), Vector2(720, 320),
+		Vector2(980, 200), Vector2(1180, 360), Vector2(1280, 400)
+	])
+	MapDecor.dress(self, path_pts)
+
+	var ground := get_node_or_null("Ground")
+	if ground is Polygon2D:
+		(ground as Polygon2D).color = VisualTheme.BG_DEEP
+
+	var path_decor := get_node_or_null("PathDecor")
+	if path_decor is Line2D:
+		var road := path_decor as Line2D
+		road.width = 58.0
+		road.default_color = VisualTheme.PATH_STONE
+		road.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		road.end_cap_mode = Line2D.LINE_CAP_ROUND
+		road.joint_mode = Line2D.LINE_JOINT_ROUND
+
+	var path_edge := get_node_or_null("PathEdge")
+	if path_edge is Line2D:
+		var edge := path_edge as Line2D
+		edge.width = 3.0
+		edge.default_color = VisualTheme.PATH_EDGE
+		edge.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		edge.end_cap_mode = Line2D.LINE_CAP_ROUND
+
+	# Soft ember halo under the road
+	var glow := Line2D.new()
+	glow.name = "PathGlow"
+	glow.z_index = -6
+	glow.width = 72.0
+	glow.default_color = VisualTheme.PATH_GLOW
+	glow.points = path_pts
+	glow.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	glow.end_cap_mode = Line2D.LINE_CAP_ROUND
+	glow.joint_mode = Line2D.LINE_JOINT_ROUND
+	add_child(glow)
+
+
 func _spawn_ambient_particles() -> void:
-	var particles := CPUParticles2D.new()
-	particles.amount = 24
-	particles.lifetime = 6.0
-	particles.preprocess = 3.0
-	particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	particles.emission_rect_extents = Vector2(640, 360)
-	particles.position = Vector2(640, 360)
-	particles.gravity = Vector2(-5, -8)
-	particles.scale_amount_min = 1.5
-	particles.scale_amount_max = 3.5
-	particles.color = Color(0.4, 0.8, 0.6, 0.2)
-	particles.z_index = -1
-	add_child(particles)
+	var ash := CPUParticles2D.new()
+	ash.name = "AshMotes"
+	ash.amount = 36
+	ash.lifetime = 7.0
+	ash.preprocess = 4.0
+	ash.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	ash.emission_rect_extents = Vector2(640, 360)
+	ash.position = Vector2(640, 360)
+	ash.gravity = Vector2(-8, -12)
+	ash.direction = Vector2(-0.3, -1)
+	ash.spread = 30.0
+	ash.initial_velocity_min = 4.0
+	ash.initial_velocity_max = 14.0
+	ash.scale_amount_min = 1.2
+	ash.scale_amount_max = 3.0
+	ash.color = VisualTheme.ASH_MOTE
+	ash.z_index = -1
+	add_child(ash)

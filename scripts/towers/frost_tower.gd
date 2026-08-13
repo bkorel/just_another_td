@@ -174,7 +174,7 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	a.damage_mul = 1.2
 	a.range_mul = 1.1
 	a.fire_rate_mul = 0.9
-	a.body_color = Color(0.2, 0.8, 1.2) # Cyan glow
+	a.body_color = Color(0.35, 0.85, 1.25)
 
 	var b := EvolutionDef.new()
 	b.id = &"frostbite"
@@ -183,7 +183,7 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	b.damage_mul = 1.75
 	b.range_mul = 1.0
 	b.fire_rate_mul = 1.3
-	b.body_color = Color(0.6, 0.4, 1.2) # Deep purple ice
+	b.body_color = Color(0.7, 0.55, 1.25)
 
 	var c := EvolutionDef.new()
 	c.id = &"blizzard"
@@ -192,7 +192,7 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	c.damage_mul = 1.1
 	c.range_mul = 1.35
 	c.fire_rate_mul = 1.4
-	c.body_color = Color(0.8, 1.0, 1.5) # Bright white/cyan
+	c.body_color = Color(0.85, 1.05, 1.35)
 
 	return [a, b, c]
 
@@ -207,49 +207,16 @@ func _feat(id: StringName, title: String, desc: String, target: float) -> FeatDe
 
 
 func _build_visuals() -> void:
-	var img := Image.create(36, 36, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.3, 0.85, 1.0, 1.0))
-	for x in 36:
-		img.set_pixel(x, 0, Color.BLACK)
-		img.set_pixel(x, 35, Color.BLACK)
-		img.set_pixel(0, x, Color.BLACK)
-		img.set_pixel(35, x, Color.BLACK)
-	var sprite := Sprite2D.new()
-	sprite.texture = ImageTexture.create_from_image(img)
-	sprite.z_index = 100
-	add_child(sprite)
-
-	_body = Polygon2D.new()
-	_body.polygon = PackedVector2Array([
-		Vector2(-16, 16), Vector2(16, 16), Vector2(12, -10), Vector2(-12, -10)
-	])
-	_body.color = Color(0.25, 0.45, 0.75)
-	_body.z_index = 101
-	add_child(_body)
-
-	_crystal = Polygon2D.new()
-	_crystal.polygon = PackedVector2Array([
-		Vector2(0, -18), Vector2(10, -2), Vector2(0, 10), Vector2(-10, -2)
-	])
-	_crystal.color = Color(0.55, 1.0, 1.0)
-	_crystal.z_index = 102
-	add_child(_crystal)
-
-	_range_visual = Line2D.new()
-	_range_visual.width = 2.0
-	_range_visual.default_color = Color(0.4, 0.9, 1.2, 0.55)
-	_range_visual.visible = false
-	_range_visual.z_index = 99
-	add_child(_range_visual)
+	var parts := UnitVisuals.build_frost(self)
+	_body = parts["body"]
+	_crystal = parts["crystal"]
+	_range_visual = UnitVisuals.make_range_ring(
+		self,
+		attack_range,
+		Color(VisualTheme.FROST.r, VisualTheme.FROST.g, VisualTheme.FROST.b, 0.55)
+	)
 	_rebuild_range_visual()
 
 
 func _rebuild_range_visual() -> void:
-	if _range_visual == null:
-		return
-	var pts := PackedVector2Array()
-	var steps := 48
-	for i in steps + 1:
-		var a := TAU * float(i) / float(steps)
-		pts.append(Vector2(cos(a), sin(a)) * attack_range)
-	_range_visual.points = pts
+	UnitVisuals.rebuild_range_ring(_range_visual, attack_range)

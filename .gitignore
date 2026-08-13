@@ -28,3 +28,6 @@ exports/
 *.exe
 *.pck
 *.zip
+
+# Local capture output
+.cursor-captures/

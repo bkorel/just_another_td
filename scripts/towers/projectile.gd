@@ -11,10 +11,11 @@ var source_tower: Node = null
 var is_frost: bool = false
 var slow_factor: float = 0.5
 var slow_duration: float = 2.5
-var _color: Color = Color(1.2, 0.95, 0.45) # HDR brightness for glow!
+var _color: Color = Color(1.15, 0.9, 0.4)
 
 var _trail: Line2D
-var _max_trail_points: int = 8
+var _body: Polygon2D
+var _max_trail_points: int = 10
 
 
 func setup(p_target: Node2D, p_damage: float, p_speed: float, p_source: Node, p_is_frost: bool = false) -> void:
@@ -25,14 +26,16 @@ func setup(p_target: Node2D, p_damage: float, p_speed: float, p_source: Node, p_
 	is_frost = p_is_frost
 
 	if is_frost:
-		_color = Color(0.4, 0.9, 1.5) # Cyan glow
+		_color = VisualTheme.FROST_BRIGHT
 	elif source_tower and "applied_evolutions" in source_tower and source_tower.applied_evolutions.size() > 0:
-		if "ballista" in source_tower.applied_evolutions:
-			_color = Color(1.8, 0.6, 0.2) # Intense orange/red
-		elif "marksman" in source_tower.applied_evolutions:
-			_color = Color(1.5, 1.2, 0.3) # Bright yellow/gold
-		elif "scouts_eye" in source_tower.applied_evolutions:
-			_color = Color(0.4, 1.4, 0.8) # Emerald glow
+		if source_tower.applied_evolutions.has(&"ballista"):
+			_color = Color(1.35, 0.55, 0.25)
+		elif source_tower.applied_evolutions.has(&"marksman"):
+			_color = Color(1.35, 1.05, 0.35)
+		elif source_tower.applied_evolutions.has(&"scouts_eye"):
+			_color = Color(0.45, 1.25, 0.75)
+	else:
+		_color = Color(1.15, 0.9, 0.4)
 
 
 func _ready() -> void:
@@ -85,19 +88,35 @@ func _update_trail() -> void:
 	_trail.add_point(global_position)
 	if _trail.get_point_count() > _max_trail_points:
 		_trail.remove_point(0)
+	_trail.default_color = Color(_color.r, _color.g, _color.b, 0.65)
 
 
 func _build_visuals() -> void:
-	# Top level trail in world space
 	_trail = Line2D.new()
-	_trail.width = 3.5
-	_trail.default_color = _color
+	_trail.width = 4.0 if is_frost else 3.2
+	_trail.default_color = Color(_color.r, _color.g, _color.b, 0.7)
 	_trail.top_level = true
+	_trail.z_index = 40
+	_trail.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	_trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 	add_child(_trail)
 
-	var poly := Polygon2D.new()
-	poly.polygon = PackedVector2Array([
-		Vector2(0, -4), Vector2(10, 0), Vector2(0, 4), Vector2(-4, 0)
-	])
-	poly.color = _color
-	add_child(poly)
+	_body = Polygon2D.new()
+	if is_frost:
+		_body.polygon = PackedVector2Array([
+			Vector2(0, -5), Vector2(11, 0), Vector2(0, 5), Vector2(-5, 0)
+		])
+	else:
+		_body.polygon = PackedVector2Array([
+			Vector2(12, 0), Vector2(-4, -3.5), Vector2(-1, 0), Vector2(-4, 3.5)
+		])
+	_body.color = _color
+	_body.z_index = 41
+	add_child(_body)
+
+	var glow := Polygon2D.new()
+	glow.polygon = _body.polygon
+	glow.color = Color(_color.r, _color.g, _color.b, 0.25)
+	glow.scale = Vector2(1.7, 1.7)
+	glow.z_index = 40
+	add_child(glow)

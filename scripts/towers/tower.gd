@@ -19,8 +19,10 @@ var _cooldown: float = 0.0
 var _kills: int = 0
 var _shots_hit: int = 0
 var _body: Polygon2D
+var _accent: Polygon2D
 var _range_visual: Line2D
 var _selected: bool = false
+var _pulse: float = 0.0
 
 signal clicked(tower: Node2D)
 
@@ -35,6 +37,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_pulse += delta
+	if _accent:
+		_accent.modulate = Color(1.0, 1.0, 1.0, 0.75 + 0.25 * sin(_pulse * 3.0))
 	if GameState.phase != GameState.Phase.WAVE and GameState.phase != GameState.Phase.BUILD:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
@@ -81,7 +86,9 @@ func apply_evolution(evo: EvolutionDef) -> bool:
 	attack_range *= evo.range_mul
 	fire_interval = maxf(0.15, fire_interval / evo.fire_rate_mul)
 	applied_evolutions.append(evo.id)
-	if _body:
+	if _accent:
+		_accent.color = evo.body_color
+	elif _body:
 		_body.color = evo.body_color
 	_rebuild_range_visual()
 	return true
@@ -158,8 +165,8 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	a.damage_mul = 1.4
 	a.range_mul = 0.9
 	a.fire_rate_mul = 1.0
-	a.body_color = Color(0.55, 0.35, 0.25)
-	a.projectile_color = Color(1.0, 0.75, 0.35)
+	a.body_color = Color(0.95, 0.55, 0.28)
+	a.projectile_color = Color(1.15, 0.82, 0.35)
 
 	var b := EvolutionDef.new()
 	b.id = &"ballista"
@@ -168,8 +175,8 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	b.damage_mul = 2.0
 	b.range_mul = 1.1
 	b.fire_rate_mul = 0.65
-	b.body_color = Color(0.3, 0.32, 0.45)
-	b.projectile_color = Color(0.7, 0.8, 1.0)
+	b.body_color = Color(0.55, 0.42, 0.75)
+	b.projectile_color = Color(0.85, 0.7, 1.2)
 
 	var c := EvolutionDef.new()
 	c.id = &"scouts_eye"
@@ -178,8 +185,8 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	c.damage_mul = 0.9
 	c.range_mul = 1.25
 	c.fire_rate_mul = 1.35
-	c.body_color = Color(0.25, 0.5, 0.45)
-	c.projectile_color = Color(0.55, 1.0, 0.75)
+	c.body_color = Color(0.35, 0.85, 0.6)
+	c.projectile_color = Color(0.55, 1.15, 0.75)
 
 	return [a, b, c]
 
@@ -194,50 +201,16 @@ func _feat(id: StringName, title: String, desc: String, target: float) -> FeatDe
 
 
 func _build_visuals() -> void:
-	# Unmistakable marker (Sprite2D) — Polygon2D alone was easy to miss under the ghost.
-	var img := Image.create(36, 36, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1.0, 0.85, 0.1, 1.0))
-	for x in 36:
-		img.set_pixel(x, 0, Color.BLACK)
-		img.set_pixel(x, 35, Color.BLACK)
-		img.set_pixel(0, x, Color.BLACK)
-		img.set_pixel(35, x, Color.BLACK)
-	var sprite := Sprite2D.new()
-	sprite.texture = ImageTexture.create_from_image(img)
-	sprite.z_index = 100
-	add_child(sprite)
-
-	_body = Polygon2D.new()
-	_body.polygon = PackedVector2Array([
-		Vector2(0, -22), Vector2(18, 12), Vector2(0, 6), Vector2(-18, 12)
-	])
-	_body.color = Color(1.0, 0.75, 0.15)
-	_body.z_index = 101
-	add_child(_body)
-
-	var core := Polygon2D.new()
-	core.polygon = PackedVector2Array([
-		Vector2(-6, -6), Vector2(6, -6), Vector2(6, 6), Vector2(-6, 6)
-	])
-	core.color = Color(1.0, 1.0, 0.5)
-	core.z_index = 102
-	add_child(core)
-
-	_range_visual = Line2D.new()
-	_range_visual.width = 2.0
-	_range_visual.default_color = Color(1.0, 0.9, 0.3, 0.55)
-	_range_visual.visible = false
-	_range_visual.z_index = 99
-	add_child(_range_visual)
+	var parts := UnitVisuals.build_archer(self)
+	_body = parts["body"]
+	_accent = parts["accent"]
+	_range_visual = UnitVisuals.make_range_ring(
+		self,
+		attack_range,
+		Color(VisualTheme.EMBER.r, VisualTheme.EMBER.g, VisualTheme.EMBER.b, 0.5)
+	)
 	_rebuild_range_visual()
 
 
 func _rebuild_range_visual() -> void:
-	if _range_visual == null:
-		return
-	var pts := PackedVector2Array()
-	var steps := 48
-	for i in steps + 1:
-		var a := TAU * float(i) / float(steps)
-		pts.append(Vector2(cos(a), sin(a)) * attack_range)
-	_range_visual.points = pts
+	UnitVisuals.rebuild_range_ring(_range_visual, attack_range)

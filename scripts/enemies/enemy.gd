@@ -56,23 +56,23 @@ func _apply_type_stats() -> void:
 			max_hp = 22.0
 			move_speed = 135.0
 			gold_reward = 10
-			_base_color = Color(0.9, 0.75, 0.25)
+			_base_color = VisualTheme.ENEMY_RUNNER
 		Type.TANK:
 			max_hp = 110.0
 			move_speed = 50.0
 			gold_reward = 18
-			_base_color = Color(0.3, 0.45, 0.65)
+			_base_color = VisualTheme.ENEMY_TANK
 		Type.ELITE:
 			max_hp = 220.0
 			move_speed = 65.0
 			gold_reward = 35
 			is_elite = true
-			_base_color = Color(0.85, 0.25, 0.35)
+			_base_color = VisualTheme.ENEMY_ELITE
 		_:
 			max_hp = 40.0
 			move_speed = 80.0
 			gold_reward = 8
-			_base_color = Color(0.75, 0.35, 0.4)
+			_base_color = VisualTheme.ENEMY_BASIC
 
 
 func _process(delta: float) -> void:
@@ -103,7 +103,7 @@ func apply_slow(factor: float, duration: float) -> void:
 	slow_timer = maxf(slow_timer, duration)
 	if _glow_ring:
 		_glow_ring.visible = true
-		_glow_ring.default_color = Color(0.4, 0.8, 1.0, 0.7)
+		_glow_ring.default_color = Color(VisualTheme.FROST.r, VisualTheme.FROST.g, VisualTheme.FROST.b, 0.75)
 
 
 func apply_damage(amount: float, source_tower: Node = null) -> void:
@@ -116,7 +116,7 @@ func apply_damage(amount: float, source_tower: Node = null) -> void:
 
 	# Floating damage number
 	var is_crit := final_damage > 25.0
-	var text_color := Color(0.4, 0.8, 1.0) if slow_timer > 0.0 else (Color(1.0, 0.85, 0.3) if is_crit else Color.WHITE)
+	var text_color := VisualTheme.FROST if slow_timer > 0.0 else (VisualTheme.GOLD if is_crit else VisualTheme.TEXT_PRIMARY)
 	_spawn_floating_text(final_damage, text_color, is_crit)
 
 	# Hit Flash effect
@@ -164,47 +164,25 @@ func _trigger_hit_flash() -> void:
 
 
 func _build_visuals() -> void:
-	_body = Polygon2D.new()
-	match enemy_type:
-		Type.RUNNER:
-			_body.polygon = PackedVector2Array([
-				Vector2(12, 0), Vector2(-8, -8), Vector2(-4, 0), Vector2(-8, 8)
-			])
-		Type.TANK:
-			_body.polygon = PackedVector2Array([
-				Vector2(0, -14), Vector2(14, -8), Vector2(14, 8), Vector2(0, 14), Vector2(-14, 8), Vector2(-14, -8)
-			])
-		Type.ELITE:
-			_body.polygon = PackedVector2Array([
-				Vector2(0, -18), Vector2(16, -6), Vector2(12, 14), Vector2(-12, 14), Vector2(-16, -6)
-			])
-		_:
-			_body.polygon = PackedVector2Array([
-				Vector2(-10, -10), Vector2(10, -10), Vector2(10, 10), Vector2(-10, 10)
-			])
-	_body.color = _base_color
-	add_child(_body)
+	var parts := UnitVisuals.build_enemy(self, int(enemy_type), _base_color)
+	_body = parts["body"]
 
-	# Slow glow ring
-	_glow_ring = Line2D.new()
-	_glow_ring.width = 2.0
+	_glow_ring = UnitVisuals.add_ring(
+		self,
+		16.0,
+		Color(VisualTheme.FROST.r, VisualTheme.FROST.g, VisualTheme.FROST.b, 0.7),
+		2.0,
+		8
+	)
 	_glow_ring.visible = false
-	var pts := PackedVector2Array()
-	for i in 17:
-		var a := TAU * float(i) / 16.0
-		pts.append(Vector2(cos(a), sin(a)) * 16.0)
-	_glow_ring.points = pts
-	add_child(_glow_ring)
 
-	_bar_bg = Polygon2D.new()
-	_bar_bg.polygon = PackedVector2Array([
-		Vector2(-14, -22), Vector2(14, -22), Vector2(14, -18), Vector2(-14, -18)
-	])
-	_bar_bg.color = Color(0.1, 0.1, 0.12, 0.8)
-	add_child(_bar_bg)
+	_bar_bg = UnitVisuals.add_poly(self, PackedVector2Array([
+		Vector2(-14, -24), Vector2(14, -24), Vector2(14, -19), Vector2(-14, -19)
+	]), Color(0.08, 0.1, 0.1, 0.85), 20)
 
 	_bar_fg = Polygon2D.new()
-	_bar_fg.color = Color(0.45, 0.85, 0.4)
+	_bar_fg.color = VisualTheme.SUCCESS
+	_bar_fg.z_index = 21
 	add_child(_bar_fg)
 
 
@@ -214,5 +192,6 @@ func _update_hp_bar() -> void:
 	var ratio := clampf(hp / max_hp, 0.0, 1.0)
 	var w := 28.0 * ratio
 	_bar_fg.polygon = PackedVector2Array([
-		Vector2(-14, -22), Vector2(-14 + w, -22), Vector2(-14 + w, -18), Vector2(-14, -18)
+		Vector2(-14, -24), Vector2(-14 + w, -24), Vector2(-14 + w, -19), Vector2(-14, -19)
 	])
+	_bar_fg.color = VisualTheme.SUCCESS.lerp(VisualTheme.HP_ROSE, 1.0 - ratio)

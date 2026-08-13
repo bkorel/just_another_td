@@ -4,21 +4,31 @@ Tower defence on **Godot 4.3+** where towers evolve through combat **feats**.
 
 See [DESIGN.md](DESIGN.md) for the core fantasy and systems.
 
+**Visual identity:** *Lantern Ashes* — a twilight siege road lit by ember lanterns, copper archer wards, frost crystals, and a relic to defend.
+
 ## Run
 
 1. Install [Godot 4.3+](https://godotengine.org/download)
 2. Import this folder as a project
 3. Press F5
 
-### Controls (prototype)
+### Controls
 
 | Input | Action |
 |-------|--------|
-| LMB on map | Place archer tower (costs gold) |
-| LMB on tower | Select / open feat panel |
+| Begin Siege | Dismiss title overlay and start playing |
+| LMB on map | Place selected tower / select tower |
+| 1 / 2 | Archer / Frost |
+| B | Place tower at cursor |
 | Space | Start next wave |
 | Esc | Deselect / cancel |
+| F12 | Open unit test runner (dev) |
 
 ## Status
 
-Playable skeleton: path enemies, placement, shooting, waves, feat progress, evolution choice stub.
+Playable vertical slice: path enemies, placement, shooting, waves, feat progress, evolution choice, polished HUD/units/map presentation.
+
+## Fonts
+
+- [Cinzel](https://fonts.google.com/specimen/Cinzel) (OFL) — display
+- [Outfit](https://fonts.google.com/specimen/Outfit) (OFL) — UI

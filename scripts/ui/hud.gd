@@ -1,25 +1,27 @@
 extends CanvasLayer
 
-## HUD: build palette, feat panel, evolution modal.
+## HUD: build palette, feat panel, evolution modal, title overlay.
 ##
 ## Input model:
 ## - Root is a full-screen STOP catcher → map clicks via `_gui_input`.
 ## - Non-interactive children IGNORE so clicks fall through to Root.
 ## - Buttons STOP and fire on `button_down` (more reliable than `pressed` alone).
+## - Tests are gated behind F12 (not shown in player HUD).
 
 const TestRunnerScene := preload("res://scenes/tests/test_runner_scene.tscn")
 
 @onready var root: Control = $Root
-@onready var gold_label: Label = $Root/TopBar/GoldLabel
-@onready var lives_label: Label = $Root/TopBar/LivesLabel
-@onready var wave_label: Label = $Root/TopBar/WaveLabel
-@onready var hint_label: Label = $Root/TopBar/HintLabel
+@onready var top_bar: PanelContainer = $Root/TopBar
+@onready var gold_label: Label = $Root/TopBar/Margin/Row/GoldLabel
+@onready var lives_label: Label = $Root/TopBar/Margin/Row/LivesLabel
+@onready var wave_label: Label = $Root/TopBar/Margin/Row/WaveLabel
+@onready var hint_label: Label = $Root/TopBar/Margin/Row/HintLabel
 @onready var status_label: Label = $Root/StatusLabel
 
-@onready var archer_btn: Button = $Root/BuildPalette/ArcherBtn
-@onready var frost_btn: Button = $Root/BuildPalette/FrostBtn
-@onready var next_wave_btn: Button = $Root/BuildPalette/NextWaveBtn
-@onready var test_btn: Button = $Root/BuildPalette/TestBtn
+@onready var build_palette: PanelContainer = $Root/BuildPalette
+@onready var archer_btn: Button = $Root/BuildPalette/Margin/Row/ArcherBtn
+@onready var frost_btn: Button = $Root/BuildPalette/Margin/Row/FrostBtn
+@onready var next_wave_btn: Button = $Root/BuildPalette/Margin/Row/NextWaveBtn
 
 @onready var banner: PanelContainer = $Root/Banner
 @onready var banner_text: Label = $Root/Banner/BannerText
@@ -30,10 +32,21 @@ const TestRunnerScene := preload("res://scenes/tests/test_runner_scene.tscn")
 @onready var evo_points_label: Label = $Root/TowerPanel/Margin/VBox/EvoPoints
 
 @onready var evolution_modal: PanelContainer = $Root/EvolutionModal
+@onready var evo_title: Label = $Root/EvolutionModal/Margin/VBox/Title
+@onready var evo_subtitle: Label = $Root/EvolutionModal/Margin/VBox/Subtitle
 @onready var evo_buttons: VBoxContainer = $Root/EvolutionModal/Margin/VBox/Buttons
+
+@onready var title_overlay: ColorRect = $Root/TitleOverlay
+@onready var title_card: PanelContainer = $Root/TitleOverlay/Center/Card
+@onready var brand_label: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/Brand
+@onready var tagline_label: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/Tagline
+@onready var blurb_label: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/Blurb
+@onready var play_btn: Button = $Root/TitleOverlay/Center/Card/Margin/VBox/PlayBtn
+@onready var controls_hint: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/ControlsHint
 
 var _level: Node = null
 var _evo_tower: Node = null
+var _started: bool = false
 
 
 func _ready() -> void:
@@ -41,6 +54,8 @@ func _ready() -> void:
 	tower_panel.visible = false
 	evolution_modal.visible = false
 	banner.visible = false
+
+	_apply_theme_styles()
 
 	# Full-screen map click catcher (buttons sit on top and take priority).
 	_set_passthrough($Root)
@@ -51,11 +66,13 @@ func _ready() -> void:
 	# Re-enable interactive panels after passthrough pass.
 	tower_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	evolution_modal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	title_card.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	_wire_button(archer_btn, _on_archer_pressed)
 	_wire_button(frost_btn, _on_frost_pressed)
 	_wire_button(next_wave_btn, _on_next_wave_pressed)
-	_wire_button(test_btn, _on_test_pressed)
+	_wire_button(play_btn, _on_play_pressed)
 
 	GameState.gold_changed.connect(_on_gold)
 	GameState.lives_changed.connect(_on_lives)
@@ -64,22 +81,95 @@ func _ready() -> void:
 	GameState.feat_completed.connect(_on_feat_completed)
 	GameState.placement_type_changed.connect(_on_placement_type_changed)
 
-	GameState.run_won.connect(func(): status_label.text = "YOU WIN")
-	GameState.run_lost.connect(func(): status_label.text = "DEFEATED")
+	GameState.run_won.connect(_on_run_won)
+	GameState.run_lost.connect(_on_run_lost)
 
 	_on_gold(GameState.gold)
 	_on_lives(GameState.lives)
 	_on_wave(GameState.wave_index)
 	_on_placement_type_changed(GameState.selected_placement_type)
 
-	hint_label.text = "Space=wave · B=build · 1/2=type · LMB map=build"
+	hint_label.text = "1/2 tower · B place · Space wave"
+	_play_title_intro()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F12:
+			_toggle_tests()
+			get_viewport().set_input_as_handled()
+
+
+func _apply_theme_styles() -> void:
+	VisualTheme.apply_to_control(root)
+
+	top_bar.add_theme_stylebox_override("panel", VisualTheme.make_panel_style(VisualTheme.PANEL_BORDER_SOFT, Color(0.05, 0.08, 0.08, 0.88)))
+	build_palette.add_theme_stylebox_override("panel", VisualTheme.make_panel_style(VisualTheme.PANEL_BORDER, Color(0.05, 0.08, 0.08, 0.92)))
+	tower_panel.add_theme_stylebox_override("panel", VisualTheme.make_panel_style())
+	banner.add_theme_stylebox_override("panel", VisualTheme.make_panel_style(VisualTheme.EMBER, Color(0.08, 0.1, 0.08, 0.95)))
+	evolution_modal.add_theme_stylebox_override("panel", VisualTheme.make_modal_style())
+	title_card.add_theme_stylebox_override("panel", VisualTheme.make_modal_style())
+
+	VisualTheme.style_label(gold_label, 18, VisualTheme.GOLD)
+	VisualTheme.style_label(lives_label, 18, VisualTheme.HP_ROSE)
+	VisualTheme.style_label(wave_label, 18, VisualTheme.TEXT_PRIMARY)
+	VisualTheme.style_label(hint_label, 13, VisualTheme.TEXT_MUTED)
+	VisualTheme.style_label(status_label, 14, VisualTheme.TEXT_MUTED)
+	VisualTheme.style_label(tower_title, 22, VisualTheme.EMBER, true)
+	VisualTheme.style_label(evo_points_label, 14, VisualTheme.TEXT_MUTED)
+	VisualTheme.style_label(banner_text, 18, VisualTheme.GOLD, true)
+	VisualTheme.style_label(evo_title, 26, VisualTheme.EMBER, true)
+	VisualTheme.style_label(evo_subtitle, 14, VisualTheme.TEXT_MUTED)
+	VisualTheme.style_label(brand_label, 36, VisualTheme.EMBER, true)
+	VisualTheme.style_label(tagline_label, 18, VisualTheme.TEXT_PRIMARY)
+	VisualTheme.style_label(blurb_label, 14, VisualTheme.TEXT_MUTED)
+	VisualTheme.style_label(controls_hint, 12, VisualTheme.TEXT_DIM)
+
+	VisualTheme.style_button(archer_btn, VisualTheme.COPPER)
+	VisualTheme.style_button(frost_btn, VisualTheme.FROST)
+	VisualTheme.style_button(next_wave_btn, VisualTheme.EMBER)
+	VisualTheme.style_button(play_btn, VisualTheme.EMBER)
+	play_btn.add_theme_font_size_override("font_size", 18)
+	if VisualTheme.display_font:
+		play_btn.add_theme_font_override("font", VisualTheme.display_font)
+
+
+func _play_title_intro() -> void:
+	title_overlay.visible = true
+	title_overlay.modulate.a = 1.0
+	title_card.pivot_offset = title_card.custom_minimum_size * 0.5
+	title_card.scale = Vector2(0.92, 0.92)
+	title_card.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(title_card, "modulate:a", 1.0, 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_property(title_card, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _on_play_pressed() -> void:
+	if _started:
+		return
+	_started = true
+	GameState.gameplay_started = true
+	var tw := create_tween()
+	tw.tween_property(title_overlay, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func():
+		title_overlay.visible = false
+		title_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	)
+	show_status("Siege begins. Place wards, then start the wave.")
+	show_banner("HOLD THE LANTERN ROAD")
 
 
 func _set_passthrough(node: Node) -> void:
 	# Labels/containers ignore mouse so Root receives map clicks under them.
 	# Buttons are skipped here and re-enabled in _wire_button.
 	if node is Control and not (node is BaseButton):
-		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# Keep title overlay interactive until dismissed.
+		if node == title_overlay or title_overlay.is_ancestor_of(node):
+			pass
+		else:
+			(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children():
 		_set_passthrough(child)
 
@@ -89,13 +179,13 @@ func _wire_button(btn: BaseButton, callable: Callable) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	# Single connection: ACTION_MODE_BUTTON_PRESS makes `pressed` fire on down
-	# (avoids double-fire if both button_down and pressed were connected).
 	if not btn.pressed.is_connected(callable):
 		btn.pressed.connect(callable)
 
 
 func _on_root_gui_input(event: InputEvent) -> void:
+	if not _started:
+		return
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton
@@ -124,17 +214,19 @@ func show_status(msg: String) -> void:
 
 
 func request_start_wave() -> void:
+	if not _started:
+		return
 	_on_next_wave_pressed()
 
 
 func _on_archer_pressed() -> void:
 	GameState.set_placement_type(&"archer")
-	show_status("Selected Archer ($50). B or click map to place.")
+	show_status("Archer ward ready ($50). Click the map or press B.")
 
 
 func _on_frost_pressed() -> void:
 	GameState.set_placement_type(&"frost")
-	show_status("Selected Frost ($60). B or click map to place.")
+	show_status("Frost crystal ready ($60). Click the map or press B.")
 
 
 func show_tower(tower: Node) -> void:
@@ -155,19 +247,39 @@ func open_evolution_modal(tower: Node) -> void:
 	GameState.phase = GameState.Phase.EVOLUTION_PICK
 	evolution_modal.visible = true
 	evolution_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	evolution_modal.pivot_offset = evolution_modal.size * 0.5
+	if evolution_modal.pivot_offset == Vector2.ZERO:
+		evolution_modal.pivot_offset = Vector2(320, 210)
+	evolution_modal.modulate.a = 0.0
+	evolution_modal.scale = Vector2(0.9, 0.9)
 	for child in evo_buttons.get_children():
 		child.queue_free()
+
+	var tower_name: String = str(tower.get("display_name")) if "display_name" in tower else "Tower"
+	evo_title.text = "Evolution Unlocked"
+	evo_subtitle.text = "%s forged a feat. Choose its next form." % tower_name
 
 	var options: Array = tower.evolution_options if "evolution_options" in tower else []
 	for evo in options:
 		var btn := Button.new()
-		btn.text = "%s — %s" % [evo.title, evo.description]
-		btn.custom_minimum_size = Vector2(0, 42)
+		btn.text = "%s\n%s" % [evo.title, evo.description]
+		btn.custom_minimum_size = Vector2(0, 58)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		VisualTheme.style_button(btn, evo.body_color if "body_color" in evo else VisualTheme.EMBER)
+		if VisualTheme.display_font:
+			btn.add_theme_font_override("font", VisualTheme.display_font)
+		btn.add_theme_font_size_override("font_size", 15)
 		_wire_button(btn, _on_pick_evolution.bind(evo))
 		evo_buttons.add_child(btn)
 
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(evolution_modal, "modulate:a", 1.0, 0.28)
+	tw.tween_property(evolution_modal, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	show_banner("EVOLUTION READY")
 
-func _on_test_pressed() -> void:
+
+func _toggle_tests() -> void:
 	var existing = $Root.get_node_or_null("TestRunnerUI")
 	if existing:
 		existing.queue_free()
@@ -175,11 +287,14 @@ func _on_test_pressed() -> void:
 		return
 	var test_ui = TestRunnerScene.instantiate()
 	$Root.add_child(test_ui)
-	show_status("Unit tests opened.")
+	show_status("Unit tests opened (F12).")
 
 
 func _on_next_wave_pressed() -> void:
-	show_status("Start Wave pressed...")
+	if not _started:
+		show_status("Press Begin Siege first.")
+		return
+	show_status("Starting wave...")
 	if _level == null:
 		show_status("ERROR: level not bound.")
 		return
@@ -192,19 +307,20 @@ func _on_next_wave_pressed() -> void:
 		if GameState.phase != GameState.Phase.WAVE and GameState.phase != GameState.Phase.WON and GameState.phase != GameState.Phase.LOST:
 			GameState.phase = GameState.Phase.BUILD
 		if not wm.can_start_wave():
-			show_status("Cannot start wave now (phase=%s wave=%d)." % [str(GameState.phase), GameState.wave_index])
+			show_status("Cannot start wave now.")
 			return
 
 	if GameState.phase == GameState.Phase.BUILD and GameState.wave_index > 0:
 		GameState.add_gold(15)
 	wm.start_next_wave()
-	show_status("Wave %d started!" % GameState.wave_index)
+	show_status("Wave %d advancing!" % GameState.wave_index)
+	show_banner("WAVE %d" % GameState.wave_index)
 
 
 func _on_pick_evolution(evo: Resource) -> void:
 	if _evo_tower and _evo_tower.has_method("apply_evolution"):
 		_evo_tower.apply_evolution(evo)
-		show_banner("EVOLUTION: %s!" % evo.title)
+		show_banner("EVOLVED: %s" % evo.title)
 	evolution_modal.visible = false
 	evolution_modal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_evo_tower = null
@@ -220,8 +336,10 @@ func show_banner(msg: String) -> void:
 	banner_text.text = msg
 	banner.visible = true
 	banner.modulate.a = 1.0
+	banner.scale = Vector2(0.96, 0.96)
 	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 0.0, 2.5).set_delay(1.5)
+	tw.tween_property(banner, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(banner, "modulate:a", 0.0, 2.2).set_delay(1.4)
 	tw.tween_callback(func(): banner.visible = false)
 
 
@@ -233,19 +351,34 @@ func _refresh_feats(tower: Node) -> void:
 
 	var snapshot: Array = tower.get_feat_snapshot()
 	for item in snapshot:
-		var row := Label.new()
+		var row := VBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 3)
+
 		var cur := int(item["current"])
 		var tgt := int(item["target"])
-		var mark := "OK" if item["done"] else "%d/%d" % [cur, tgt]
-		row.text = "%s  %s — %s" % [mark, item["title"], item["description"]]
-		if item["done"]:
-			row.modulate = Color(0.5, 1.0, 0.6)
-		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var ratio := clampf(float(cur) / maxf(float(tgt), 1.0), 0.0, 1.0)
+		var done: bool = item["done"]
+
+		var title := Label.new()
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title.text = "%s%s" % ["✓ " if done else "", item["title"]]
+		VisualTheme.style_label(title, 14, VisualTheme.SUCCESS if done else VisualTheme.TEXT_PRIMARY)
+		row.add_child(title)
+
+		var desc := Label.new()
+		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desc.text = "%s  ·  %s" % [item["description"], ("Complete" if done else "%d / %d" % [cur, tgt])]
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		VisualTheme.style_label(desc, 12, VisualTheme.TEXT_MUTED)
+		row.add_child(desc)
+
+		if not done:
+			row.add_child(VisualTheme.make_progress_bar(ratio, 280.0, 7.0, VisualTheme.EMBER_SOFT))
 		feat_list.add_child(row)
 
 	if "feats" in tower and tower.feats != null:
-		evo_points_label.text = "Evolution Points: %d · Branch: %d/2" % [
+		evo_points_label.text = "Evolution Points: %d  ·  Branch %d/2" % [
 			tower.feats.pending_evolution_points, tower.feats.evolutions_taken
 		]
 	else:
@@ -253,20 +386,24 @@ func _refresh_feats(tower: Node) -> void:
 
 
 func _on_placement_type_changed(type_id: StringName) -> void:
-	archer_btn.modulate = Color(1.3, 1.3, 1.0) if type_id == &"archer" else Color(0.7, 0.7, 0.7)
-	frost_btn.modulate = Color(1.3, 1.3, 1.0) if type_id == &"frost" else Color(0.7, 0.7, 0.7)
+	if type_id == &"archer":
+		archer_btn.modulate = Color(1.15, 1.1, 1.0)
+		frost_btn.modulate = Color(0.7, 0.75, 0.8)
+	else:
+		archer_btn.modulate = Color(0.75, 0.72, 0.68)
+		frost_btn.modulate = Color(1.05, 1.15, 1.2)
 
 
 func _on_gold(amount: int) -> void:
-	gold_label.text = "Gold: %d" % amount
+	gold_label.text = "◈  %d" % amount
 
 
 func _on_lives(amount: int) -> void:
-	lives_label.text = "HP: %d" % amount
+	lives_label.text = "♥  %d" % amount
 
 
 func _on_wave(index: int) -> void:
-	wave_label.text = "Wave: %d/8" % index
+	wave_label.text = "Wave  %d / 8" % index
 
 
 func _on_tower_selected(tower: Node) -> void:
@@ -274,7 +411,19 @@ func _on_tower_selected(tower: Node) -> void:
 
 
 func _on_feat_completed(tower: Node, feat_id: StringName) -> void:
-	show_status("FEAT: %s" % str(feat_id))
-	show_banner("FEAT: %s" % str(feat_id))
+	show_status("Feat claimed: %s" % str(feat_id).replace("_", " "))
+	show_banner("FEAT · %s" % str(feat_id).replace("_", " ").to_upper())
 	if tower == GameState.selected_tower:
 		_refresh_feats(tower)
+
+
+func _on_run_won() -> void:
+	status_label.text = "VICTORY — the relic holds"
+	VisualTheme.style_label(status_label, 16, VisualTheme.SUCCESS)
+	show_banner("VICTORY")
+
+
+func _on_run_lost() -> void:
+	status_label.text = "DEFEATED — the road is lost"
+	VisualTheme.style_label(status_label, 16, VisualTheme.DANGER)
+	show_banner("DEFEATED")

@@ -21,6 +21,7 @@ var wave_index: int = 0
 var selected_tower: Node = null
 var selected_placement_type: StringName = &"archer"
 var main_camera: Camera2D = null
+var gameplay_started: bool = false
 
 const ARCHER_COST := 50
 const FROST_COST := 60
@@ -39,6 +40,7 @@ func reset_run() -> void:
 	wave_index = 0
 	selected_tower = null
 	selected_placement_type = &"archer"
+	gameplay_started = false
 	gold_changed.emit(gold)
 	lives_changed.emit(lives)
 	wave_changed.emit(wave_index)
