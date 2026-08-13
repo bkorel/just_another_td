@@ -1,0 +1,76 @@
+[gd_scene load_steps=7 format=3 uid="uid://level_02"]
+
+[ext_resource type="Script" path="res://scripts/levels/level.gd" id="1_level"]
+[ext_resource type="Script" path="res://scripts/systems/wave_manager.gd" id="2_waves"]
+[ext_resource type="PackedScene" uid="uid://hud_main" path="res://scenes/ui/hud.tscn" id="3_hud"]
+[ext_resource type="Script" path="res://scripts/systems/camera.gd" id="4_cam"]
+
+[sub_resource type="Curve2D" id="Curve2D_path2"]
+_data = {
+"points": PackedVector2Array(-50, 0, 50, 0, 0, 180, -60, -20, 60, 20, 320, 180, -40, -60, 40, 60, 480, 360, 50, -30, -50, 30, 300, 540, -60, 20, 60, -20, 640, 560, -50, 40, 50, -40, 880, 480, 40, 50, -40, -50, 820, 240, -50, -20, 50, 20, 1080, 220, 0, 0, 0, 0, 1280, 480)
+}
+point_count = 9
+
+[sub_resource type="Environment" id="Environment_glow2"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 0.9
+glow_strength = 1.2
+glow_bloom = 0.3
+glow_blend_mode = 0
+
+[node name="Level" type="Node2D"]
+script = ExtResource("1_level")
+level_number = 2
+biome_index = 2
+
+[node name="MainCamera" type="Camera2D" parent="."]
+position = Vector2(640, 360)
+script = ExtResource("4_cam")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_glow2")
+
+[node name="Ground" type="Polygon2D" parent="."]
+z_index = -10
+color = Color(0.045, 0.035, 0.04, 1)
+polygon = PackedVector2Array(0, 0, 1280, 0, 1280, 720, 0, 720)
+
+[node name="PathDecor" type="Line2D" parent="."]
+z_index = -5
+width = 58.0
+default_color = Color(0.12, 0.08, 0.1, 1)
+begin_cap_mode = 2
+end_cap_mode = 2
+joint_mode = 2
+points = PackedVector2Array(0, 180, 320, 180, 480, 360, 300, 540, 640, 560, 880, 480, 820, 240, 1080, 220, 1280, 480)
+
+[node name="PathEdge" type="Line2D" parent="."]
+z_index = -4
+width = 3.2
+default_color = Color(1.2, 0.45, 0.25, 0.8)
+begin_cap_mode = 2
+end_cap_mode = 2
+joint_mode = 2
+points = PackedVector2Array(0, 180, 320, 180, 480, 360, 300, 540, 640, 560, 880, 480, 820, 240, 1080, 220, 1280, 480)
+
+[node name="BaseMarker" type="Polygon2D" parent="."]
+position = Vector2(1260, 480)
+color = Color(1.3, 0.6, 0.2, 1)
+polygon = PackedVector2Array(0, -22, 18, -8, 14, 16, -14, 16, -18, -8)
+
+[node name="EnemyPath" type="Path2D" parent="."]
+curve = SubResource("Curve2D_path2")
+
+[node name="Towers" type="Node2D" parent="."]
+
+[node name="PlacementGhost" type="Polygon2D" parent="."]
+visible = false
+z_index = 1
+color = Color(0.4, 0.8, 0.5, 0.35)
+
+[node name="WaveManager" type="Node" parent="."]
+script = ExtResource("2_waves")
+max_waves = 10
+
+[node name="HUD" parent="." instance=ExtResource("3_hud")]

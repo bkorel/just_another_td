@@ -1,17 +1,12 @@
 extends CanvasLayer
 
-## HUD: build palette, feat panel, evolution modal, title overlay.
-##
-## Input model:
-## - Root is a full-screen STOP catcher → map clicks via `_gui_input`.
-## - Non-interactive children IGNORE so clicks fall through to Root.
-## - Buttons STOP and fire on `button_down` (more reliable than `pressed` alone).
-## - Tests are gated behind F12 (not shown in player HUD).
+## HUD: build palette, feat panel, evolution modal, level select, and victory/defeat overlays.
 
 const TestRunnerScene := preload("res://scenes/tests/test_runner_scene.tscn")
 
 @onready var root: Control = $Root
 @onready var top_bar: PanelContainer = $Root/TopBar
+@onready var level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
 @onready var gold_label: Label = $Root/TopBar/Margin/Row/GoldLabel
 @onready var lives_label: Label = $Root/TopBar/Margin/Row/LivesLabel
 @onready var wave_label: Label = $Root/TopBar/Margin/Row/WaveLabel
@@ -21,6 +16,7 @@ const TestRunnerScene := preload("res://scenes/tests/test_runner_scene.tscn")
 @onready var build_palette: PanelContainer = $Root/BuildPalette
 @onready var archer_btn: Button = $Root/BuildPalette/Margin/Row/ArcherBtn
 @onready var frost_btn: Button = $Root/BuildPalette/Margin/Row/FrostBtn
+@onready var mortar_btn: Button = $Root/BuildPalette/Margin/Row/MortarBtn
 @onready var next_wave_btn: Button = $Root/BuildPalette/Margin/Row/NextWaveBtn
 
 @onready var banner: PanelContainer = $Root/Banner
@@ -41,12 +37,16 @@ const TestRunnerScene := preload("res://scenes/tests/test_runner_scene.tscn")
 @onready var brand_label: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/Brand
 @onready var tagline_label: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/Tagline
 @onready var blurb_label: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/Blurb
+@onready var level_selector_row: HBoxContainer = $Root/TitleOverlay/Center/Card/Margin/VBox/LevelSelectorRow
+@onready var level1_btn: Button = $Root/TitleOverlay/Center/Card/Margin/VBox/LevelSelectorRow/Level1Btn
+@onready var level2_btn: Button = $Root/TitleOverlay/Center/Card/Margin/VBox/LevelSelectorRow/Level2Btn
 @onready var play_btn: Button = $Root/TitleOverlay/Center/Card/Margin/VBox/PlayBtn
 @onready var controls_hint: Label = $Root/TitleOverlay/Center/Card/Margin/VBox/ControlsHint
 
 var _level: Node = null
 var _evo_tower: Node = null
 var _started: bool = false
+var _map_click_armed: bool = true
 
 
 func _ready() -> void:
@@ -57,13 +57,12 @@ func _ready() -> void:
 
 	_apply_theme_styles()
 
-	# Full-screen map click catcher (buttons sit on top and take priority).
+	# Full-screen map click catcher
 	_set_passthrough($Root)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	if not root.gui_input.is_connected(_on_root_gui_input):
 		root.gui_input.connect(_on_root_gui_input)
 
-	# Re-enable interactive panels after passthrough pass.
 	tower_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	evolution_modal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -71,8 +70,11 @@ func _ready() -> void:
 
 	_wire_button(archer_btn, _on_archer_pressed)
 	_wire_button(frost_btn, _on_frost_pressed)
+	_wire_button(mortar_btn, _on_mortar_pressed)
 	_wire_button(next_wave_btn, _on_next_wave_pressed)
 	_wire_button(play_btn, _on_play_pressed)
+	_wire_button(level1_btn, _on_level1_selected)
+	_wire_button(level2_btn, _on_level2_selected)
 
 	GameState.gold_changed.connect(_on_gold)
 	GameState.lives_changed.connect(_on_lives)
@@ -89,7 +91,8 @@ func _ready() -> void:
 	_on_wave(GameState.wave_index)
 	_on_placement_type_changed(GameState.selected_placement_type)
 
-	hint_label.text = "1/2 tower · B place · Space wave"
+	_update_level_ui()
+	hint_label.text = "1/2/3 tower · B place · Space wave"
 	_play_title_intro()
 
 
@@ -98,6 +101,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_F12:
 			_toggle_tests()
 			get_viewport().set_input_as_handled()
+
+
+func _update_level_ui() -> void:
+	var lvl := GameState.current_level_index
+	level_label.text = "Level %d: %s" % [lvl, ("Lantern Road" if lvl == 1 else "Molten Gorge")]
+	VisualTheme.style_label(level_label, 16, VisualTheme.EMBER, true)
 
 
 func _apply_theme_styles() -> void:
@@ -110,6 +119,7 @@ func _apply_theme_styles() -> void:
 	evolution_modal.add_theme_stylebox_override("panel", VisualTheme.make_modal_style())
 	title_card.add_theme_stylebox_override("panel", VisualTheme.make_modal_style())
 
+	VisualTheme.style_label(level_label, 16, VisualTheme.EMBER, true)
 	VisualTheme.style_label(gold_label, 18, VisualTheme.GOLD)
 	VisualTheme.style_label(lives_label, 18, VisualTheme.HP_ROSE)
 	VisualTheme.style_label(wave_label, 18, VisualTheme.TEXT_PRIMARY)
@@ -127,8 +137,12 @@ func _apply_theme_styles() -> void:
 
 	VisualTheme.style_button(archer_btn, VisualTheme.COPPER)
 	VisualTheme.style_button(frost_btn, VisualTheme.FROST)
+	VisualTheme.style_button(mortar_btn, Color(1.3, 0.55, 0.2))
 	VisualTheme.style_button(next_wave_btn, VisualTheme.EMBER)
 	VisualTheme.style_button(play_btn, VisualTheme.EMBER)
+	VisualTheme.style_button(level1_btn, VisualTheme.EMBER)
+	VisualTheme.style_button(level2_btn, Color(1.3, 0.5, 0.2))
+
 	play_btn.add_theme_font_size_override("font_size", 18)
 	if VisualTheme.display_font:
 		play_btn.add_theme_font_override("font", VisualTheme.display_font)
@@ -147,10 +161,21 @@ func _play_title_intro() -> void:
 
 
 func _on_play_pressed() -> void:
+	if GameState.phase == GameState.Phase.LOST:
+		_restart_run()
+		return
+	if GameState.phase == GameState.Phase.WON:
+		if GameState.current_level_index == 1:
+			GameState.load_level(2)
+		else:
+			GameState.load_level(1)
+		return
+
 	if _started:
 		return
 	_started = true
 	GameState.gameplay_started = true
+	_map_click_armed = false
 	var tw := create_tween()
 	tw.tween_property(title_overlay, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(func():
@@ -158,14 +183,31 @@ func _on_play_pressed() -> void:
 		title_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	)
 	show_status("Siege begins. Place wards, then start the wave.")
-	show_banner("HOLD THE LANTERN ROAD")
+	show_banner("HOLD THE ROAD")
+
+
+func _on_level1_selected() -> void:
+	if GameState.current_level_index != 1:
+		GameState.load_level(1)
+	else:
+		_on_play_pressed()
+
+
+func _on_level2_selected() -> void:
+	if GameState.current_level_index != 2:
+		GameState.load_level(2)
+	else:
+		_on_play_pressed()
+
+
+func _restart_run() -> void:
+	get_tree().paused = false
+	GameState.reset_run()
+	get_tree().reload_current_scene()
 
 
 func _set_passthrough(node: Node) -> void:
-	# Labels/containers ignore mouse so Root receives map clicks under them.
-	# Buttons are skipped here and re-enabled in _wire_button.
 	if node is Control and not (node is BaseButton):
-		# Keep title overlay interactive until dismissed.
 		if node == title_overlay or title_overlay.is_ancestor_of(node):
 			pass
 		else:
@@ -175,6 +217,8 @@ func _set_passthrough(node: Node) -> void:
 
 
 func _wire_button(btn: BaseButton, callable: Callable) -> void:
+	if btn == null:
+		return
 	btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -189,9 +233,19 @@ func _on_root_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+	if mb.button_index != MOUSE_BUTTON_LEFT:
 		return
+
+	if not mb.pressed:
+		_map_click_armed = true
+		return
+	if not _map_click_armed or mb.double_click:
+		root.accept_event()
+		return
+	_map_click_armed = false
+
 	if GameState.phase == GameState.Phase.EVOLUTION_PICK:
+		root.accept_event()
 		return
 	if _level == null:
 		show_status("ERROR: level not bound.")
@@ -202,6 +256,7 @@ func _on_root_gui_input(event: InputEvent) -> void:
 	if _level.has_method("handle_map_click"):
 		_level.handle_map_click(world_pos)
 	root.accept_event()
+	get_viewport().set_input_as_handled()
 
 
 func bind_level(level: Node) -> void:
@@ -227,6 +282,11 @@ func _on_archer_pressed() -> void:
 func _on_frost_pressed() -> void:
 	GameState.set_placement_type(&"frost")
 	show_status("Frost crystal ready ($60). Click the map or press B.")
+
+
+func _on_mortar_pressed() -> void:
+	GameState.set_placement_type(&"mortar")
+	show_status("Mortar battery ready ($75). Click the map or press B.")
 
 
 func show_tower(tower: Node) -> void:
@@ -386,12 +446,9 @@ func _refresh_feats(tower: Node) -> void:
 
 
 func _on_placement_type_changed(type_id: StringName) -> void:
-	if type_id == &"archer":
-		archer_btn.modulate = Color(1.15, 1.1, 1.0)
-		frost_btn.modulate = Color(0.7, 0.75, 0.8)
-	else:
-		archer_btn.modulate = Color(0.75, 0.72, 0.68)
-		frost_btn.modulate = Color(1.05, 1.15, 1.2)
+	archer_btn.modulate = Color(1.25, 1.2, 1.0) if type_id == &"archer" else Color(0.7, 0.7, 0.7)
+	frost_btn.modulate = Color(1.1, 1.25, 1.35) if type_id == &"frost" else Color(0.7, 0.7, 0.7)
+	mortar_btn.modulate = Color(1.35, 1.15, 0.9) if type_id == &"mortar" else Color(0.7, 0.7, 0.7)
 
 
 func _on_gold(amount: int) -> void:
@@ -403,7 +460,10 @@ func _on_lives(amount: int) -> void:
 
 
 func _on_wave(index: int) -> void:
-	wave_label.text = "Wave  %d / 8" % index
+	var max_w := 8
+	if _level and _level.has_node("WaveManager"):
+		max_w = _level.get_node("WaveManager").get("max_waves")
+	wave_label.text = "Wave  %d / %d" % [index, max_w]
 
 
 func _on_tower_selected(tower: Node) -> void:
@@ -418,12 +478,58 @@ func _on_feat_completed(tower: Node, feat_id: StringName) -> void:
 
 
 func _on_run_won() -> void:
-	status_label.text = "VICTORY — the relic holds"
+	status_label.text = "VICTORY — the relic holds!"
 	VisualTheme.style_label(status_label, 16, VisualTheme.SUCCESS)
 	show_banner("VICTORY")
+	_show_victory_overlay()
+
+
+func _show_victory_overlay() -> void:
+	var lvl := GameState.current_level_index
+	brand_label.text = "VICTORY!"
+	tagline_label.text = "Level %d Cleared!" % lvl
+	if lvl == 1:
+		blurb_label.text = "You held the Lantern Road! Advance deeper into the Molten Gorge."
+		play_btn.text = "Proceed to Level 2"
+	else:
+		blurb_label.text = "The Obsidian Gorge is secured! All sieges conquered."
+		play_btn.text = "Play Again"
+
+	title_overlay.visible = true
+	title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	title_overlay.modulate.a = 0.0
+	title_card.modulate.a = 0.0
+	title_card.scale = Vector2(0.92, 0.92)
+
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.tween_property(title_overlay, "modulate:a", 1.0, 0.35)
+	tw.tween_property(title_card, "modulate:a", 1.0, 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_property(title_card, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_run_lost() -> void:
 	status_label.text = "DEFEATED — the road is lost"
 	VisualTheme.style_label(status_label, 16, VisualTheme.DANGER)
 	show_banner("DEFEATED")
+	_show_defeat_overlay()
+
+
+func _show_defeat_overlay() -> void:
+	brand_label.text = "DEFEATED"
+	tagline_label.text = "The relic was shattered."
+	blurb_label.text = "Raise new wards, adjust your feats, and hold the line."
+	play_btn.text = "Start Again"
+	controls_hint.text = ""
+	title_overlay.visible = true
+	title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	title_overlay.modulate.a = 0.0
+	title_card.modulate.a = 0.0
+	title_card.scale = Vector2(0.92, 0.92)
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.tween_property(title_overlay, "modulate:a", 1.0, 0.35)
+	tw.tween_property(title_card, "modulate:a", 1.0, 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_property(title_card, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Runtime progress for one tower instance.
 
+const FeatDef := preload("res://scripts/towers/feat_def.gd")
+
 signal feat_progressed(feat_id: StringName, current: float, target: float)
 signal feat_unlocked(feat_id: StringName)
 

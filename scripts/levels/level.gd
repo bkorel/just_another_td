@@ -1,16 +1,16 @@
 extends Node2D
 
-## Level controller: placement, selection, waves, HUD wiring.
-##
-## Input rules:
-## - Map LMB is handled by HUD Root `_gui_input` (full-screen Control catcher).
-## - Keyboard shortcuts live in `_unhandled_input` (Space / B / 1 / 2 / Esc).
-## - Never poll mouse buttons in `_process`.
+## Level controller: placement, selection, waves, HUD wiring, and multi-biome visuals.
 
 const ArcherTowerScene := preload("res://scenes/towers/tower.tscn")
 const FrostTowerScene := preload("res://scenes/towers/frost_tower.tscn")
+const MortarTowerScene := preload("res://scenes/towers/mortar_tower.tscn")
+const MapDecor := preload("res://scripts/visual/map_decor.gd")
 const PATH_CLEARANCE := 36.0
 const TOWER_SPACING := 36.0
+
+@export var level_number: int = 1
+@export var biome_index: int = 1
 
 @onready var path: Path2D = $EnemyPath
 @onready var wave_manager: Node = $WaveManager
@@ -21,10 +21,13 @@ const TOWER_SPACING := 36.0
 
 var _placing: bool = true
 var _hide_ghost_until_ms: int = 0
+var _last_place_frame: int = -1
+var _suppress_hover_until_ms: int = 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	GameState.current_level_index = level_number
 	if camera:
 		camera.make_current()
 	placement_ghost.z_index = 1
@@ -41,7 +44,7 @@ func _ready() -> void:
 
 
 func _spawn_boot_tower() -> void:
-	var boot_pos := Vector2(400, 90)
+	var boot_pos := Vector2(400, 90) if level_number == 1 else Vector2(360, 290)
 	if can_place_at(boot_pos) and GameState.gold >= GameState.ARCHER_COST:
 		GameState.set_placement_type(&"archer")
 		try_place_tower(boot_pos)
@@ -59,10 +62,14 @@ func _process(_delta: float) -> void:
 		var valid := can_place_at(placement_ghost.global_position)
 		if GameState.selected_placement_type == &"frost":
 			placement_ghost.color = Color(VisualTheme.FROST.r, VisualTheme.FROST.g, VisualTheme.FROST.b, 0.4) if valid else Color(VisualTheme.DANGER.r, VisualTheme.DANGER.g, VisualTheme.DANGER.b, 0.4)
+		elif GameState.selected_placement_type == &"mortar":
+			placement_ghost.color = Color(1.4, 0.6, 0.2, 0.4) if valid else Color(VisualTheme.DANGER.r, VisualTheme.DANGER.g, VisualTheme.DANGER.b, 0.4)
 		else:
 			placement_ghost.color = Color(VisualTheme.EMBER.r, VisualTheme.EMBER.g, VisualTheme.EMBER.b, 0.4) if valid else Color(VisualTheme.DANGER.r, VisualTheme.DANGER.g, VisualTheme.DANGER.b, 0.4)
 	else:
 		placement_ghost.visible = false
+
+	_update_tower_hover()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -71,8 +78,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not GameState.gameplay_started:
 		return
 
-	# Keyboard only here. Map LMB is handled by HUD Root `_gui_input`
-	# so it never fights the Control system.
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE:
@@ -86,12 +91,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			KEY_1:
 				GameState.set_placement_type(&"archer")
-				hud.show_status("Selected Archer. Press B or click map.")
+				hud.show_status("Selected Archer ($50). Click map or press B.")
 				get_viewport().set_input_as_handled()
 				return
 			KEY_2:
 				GameState.set_placement_type(&"frost")
-				hud.show_status("Selected Frost. Press B or click map.")
+				hud.show_status("Selected Frost ($60). Click map or press B.")
+				get_viewport().set_input_as_handled()
+				return
+			KEY_3:
+				GameState.set_placement_type(&"mortar")
+				hud.show_status("Selected Mortar ($75). Click map or press B.")
 				get_viewport().set_input_as_handled()
 				return
 			KEY_B:
@@ -117,6 +127,10 @@ func handle_map_click(world_pos: Vector2) -> void:
 
 
 func try_place_tower(pos: Vector2) -> bool:
+	var frame := Engine.get_process_frames()
+	if frame == _last_place_frame:
+		return false
+
 	var cost := GameState.get_current_placement_cost()
 	if GameState.gold < cost:
 		hud.show_status("Need $%d (have $%d)." % [cost, GameState.gold])
@@ -126,7 +140,12 @@ func try_place_tower(pos: Vector2) -> bool:
 		hud.show_status("Invalid spot (%.0f, %.0f) — move off the road." % [pos.x, pos.y])
 		return false
 
-	var scene: PackedScene = FrostTowerScene if GameState.selected_placement_type == &"frost" else ArcherTowerScene
+	var scene: PackedScene
+	match GameState.selected_placement_type:
+		&"frost": scene = FrostTowerScene
+		&"mortar": scene = MortarTowerScene
+		_: scene = ArcherTowerScene
+
 	var tower: Node2D = scene.instantiate()
 	if tower == null:
 		hud.show_status("ERROR: failed to instantiate tower scene.")
@@ -136,6 +155,8 @@ func try_place_tower(pos: Vector2) -> bool:
 		tower.free()
 		return false
 
+	_last_place_frame = frame
+	tower.position = pos
 	towers_root.add_child(tower)
 	tower.z_index = 50
 	tower.global_position = pos
@@ -148,7 +169,9 @@ func try_place_tower(pos: Vector2) -> bool:
 	var tower_name: String = str(tower.get("display_name")) if "display_name" in tower else "Tower"
 	var count := get_tree().get_nodes_in_group("towers").size()
 	hud.show_status("Built %s! Towers: %d. Gold: %d" % [tower_name, count, GameState.gold])
-	_select_tower(tower)
+	# Don't auto-open the feat panel — only on click or later hover.
+	_deselect()
+	_suppress_hover_until_ms = Time.get_ticks_msec() + 700
 	return true
 
 
@@ -213,32 +236,42 @@ func _on_placement_type_changed(_type_id: StringName) -> void:
 
 
 func _update_ghost() -> void:
-	if GameState.selected_placement_type == &"frost":
-		placement_ghost.polygon = PackedVector2Array([
-			Vector2(0, -18), Vector2(9, -2), Vector2(0, 12), Vector2(-9, -2)
-		])
-	else:
-		placement_ghost.polygon = PackedVector2Array([
-			Vector2(0, -20), Vector2(12, 4), Vector2(6, 10), Vector2(-6, 10), Vector2(-12, 4)
-		])
+	match GameState.selected_placement_type:
+		&"frost":
+			placement_ghost.polygon = PackedVector2Array([
+				Vector2(0, -18), Vector2(9, -2), Vector2(0, 12), Vector2(-9, -2)
+			])
+		&"mortar":
+			placement_ghost.polygon = PackedVector2Array([
+				Vector2(-14, 10), Vector2(14, 10), Vector2(16, -6), Vector2(0, -16), Vector2(-16, -6)
+			])
+		_:
+			placement_ghost.polygon = PackedVector2Array([
+				Vector2(0, -20), Vector2(12, 4), Vector2(6, 10), Vector2(-6, 10), Vector2(-12, 4)
+			])
 
 
 func _dress_map() -> void:
-	var path_pts := PackedVector2Array([
-		Vector2(0, 360), Vector2(220, 220), Vector2(480, 180), Vector2(720, 320),
-		Vector2(980, 200), Vector2(1180, 360), Vector2(1280, 400)
-	])
-	MapDecor.dress(self, path_pts)
+	var path_pts: PackedVector2Array
+	if path and path.curve:
+		path_pts = path.curve.tessellate(5, 4.0)
+	else:
+		path_pts = PackedVector2Array([
+			Vector2(0, 360), Vector2(220, 220), Vector2(480, 180), Vector2(720, 320),
+			Vector2(980, 200), Vector2(1180, 360), Vector2(1280, 400)
+		])
+
+	MapDecor.dress(self, path_pts, biome_index)
 
 	var ground := get_node_or_null("Ground")
 	if ground is Polygon2D:
-		(ground as Polygon2D).color = VisualTheme.BG_DEEP
+		(ground as Polygon2D).color = VisualTheme.BG_DEEP if biome_index == 1 else Color("0e0b0e")
 
 	var path_decor := get_node_or_null("PathDecor")
 	if path_decor is Line2D:
 		var road := path_decor as Line2D
 		road.width = 58.0
-		road.default_color = VisualTheme.PATH_STONE
+		road.default_color = VisualTheme.PATH_STONE if biome_index == 1 else Color("1c1417")
 		road.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		road.end_cap_mode = Line2D.LINE_CAP_ROUND
 		road.joint_mode = Line2D.LINE_JOINT_ROUND
@@ -246,17 +279,18 @@ func _dress_map() -> void:
 	var path_edge := get_node_or_null("PathEdge")
 	if path_edge is Line2D:
 		var edge := path_edge as Line2D
-		edge.width = 3.0
-		edge.default_color = VisualTheme.PATH_EDGE
+		edge.width = 3.2
+		edge.default_color = VisualTheme.PATH_EDGE if biome_index == 1 else Color(1.2, 0.45, 0.25, 0.8)
 		edge.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		edge.end_cap_mode = Line2D.LINE_CAP_ROUND
 
-	# Soft ember halo under the road
+	# Soft glowing halo under the road
 	var glow := Line2D.new()
 	glow.name = "PathGlow"
 	glow.z_index = -6
-	glow.width = 72.0
-	glow.default_color = VisualTheme.PATH_GLOW
+	glow.width = 74.0
+	var col := VisualTheme.PATH_GLOW if biome_index == 1 else Color(1.3, 0.35, 0.15, 0.45)
+	glow.default_color = col
 	glow.points = path_pts
 	glow.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	glow.end_cap_mode = Line2D.LINE_CAP_ROUND
@@ -264,22 +298,50 @@ func _dress_map() -> void:
 	add_child(glow)
 
 
+func _update_tower_hover() -> void:
+	if not GameState.gameplay_started:
+		return
+	if GameState.phase == GameState.Phase.EVOLUTION_PICK:
+		return
+	if Time.get_ticks_msec() < _suppress_hover_until_ms:
+		return
+	if GameState.selected_tower != null and is_instance_valid(GameState.selected_tower):
+		return
+
+	var mouse := get_global_mouse_position()
+	var found: Node = null
+	for tower in get_tree().get_nodes_in_group("towers"):
+		if not is_instance_valid(tower):
+			continue
+		if mouse.distance_to((tower as Node2D).global_position) <= 28.0:
+			found = tower
+			break
+	hud.show_tower(found)
+
+
 func _spawn_ambient_particles() -> void:
+	var FieldMotes := preload("res://scripts/visual/field_motes.gd")
+	var motes: Node2D = FieldMotes.new()
+	motes.name = "FieldMotes"
+	if motes.has_method("configure"):
+		motes.call("configure", biome_index)
+	add_child(motes)
+
 	var ash := CPUParticles2D.new()
 	ash.name = "AshMotes"
-	ash.amount = 36
-	ash.lifetime = 7.0
-	ash.preprocess = 4.0
+	ash.amount = 90
+	ash.lifetime = 6.5
+	ash.preprocess = 5.0
 	ash.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	ash.emission_rect_extents = Vector2(640, 360)
 	ash.position = Vector2(640, 360)
-	ash.gravity = Vector2(-8, -12)
-	ash.direction = Vector2(-0.3, -1)
-	ash.spread = 30.0
-	ash.initial_velocity_min = 4.0
-	ash.initial_velocity_max = 14.0
-	ash.scale_amount_min = 1.2
-	ash.scale_amount_max = 3.0
-	ash.color = VisualTheme.ASH_MOTE
-	ash.z_index = -1
+	ash.gravity = Vector2(-10, -14) if biome_index == 1 else Vector2(12, -20)
+	ash.direction = Vector2(-0.3, -1) if biome_index == 1 else Vector2(0.2, -1)
+	ash.spread = 50.0
+	ash.initial_velocity_min = 8.0
+	ash.initial_velocity_max = 28.0
+	ash.scale_amount_min = 1.4
+	ash.scale_amount_max = 4.0
+	ash.color = VisualTheme.ASH_MOTE if biome_index == 1 else Color(1.4, 0.45, 0.18, 0.55)
+	ash.z_index = 6
 	add_child(ash)

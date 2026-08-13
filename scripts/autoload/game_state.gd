@@ -1,6 +1,6 @@
 extends Node
 
-## Global run state: lives, gold, phase, tower placement selection, camera references.
+## Global run state: lives, gold, phase, tower placement selection, level progression, camera references.
 
 signal gold_changed(amount: int)
 signal lives_changed(amount: int)
@@ -11,6 +11,7 @@ signal evolution_available(tower: Node)
 signal placement_type_changed(type_id: StringName)
 signal run_won
 signal run_lost
+signal level_changed(level_idx: int)
 
 enum Phase { BUILD, WAVE, EVOLUTION_PICK, WON, LOST }
 
@@ -22,9 +23,12 @@ var selected_tower: Node = null
 var selected_placement_type: StringName = &"archer"
 var main_camera: Camera2D = null
 var gameplay_started: bool = false
+var current_level_index: int = 1
+var max_unlocked_level: int = 1
 
 const ARCHER_COST := 50
 const FROST_COST := 60
+const MORTAR_COST := 75
 const STARTING_GOLD := 140
 const STARTING_LIVES := 20
 
@@ -59,7 +63,10 @@ func set_placement_type(type_id: StringName) -> void:
 
 
 func get_current_placement_cost() -> int:
-	return FROST_COST if selected_placement_type == &"frost" else ARCHER_COST
+	match selected_placement_type:
+		&"frost": return FROST_COST
+		&"mortar": return MORTAR_COST
+		_: return ARCHER_COST
 
 
 func add_gold(amount: int) -> void:
@@ -103,4 +110,13 @@ func set_wave(index: int) -> void:
 
 func win_run() -> void:
 	phase = Phase.WON
+	max_unlocked_level = maxi(max_unlocked_level, current_level_index + 1)
 	run_won.emit()
+
+
+func load_level(level_idx: int) -> void:
+	current_level_index = level_idx
+	reset_run()
+	var path := "res://scenes/levels/level_%02d.tscn" % level_idx
+	if ResourceLoader.exists(path):
+		get_tree().change_scene_to_file(path)

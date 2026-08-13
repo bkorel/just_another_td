@@ -1,8 +1,8 @@
 extends Node2D
 
-## Homing-ish projectile with trailing visual effects, impact particles, and status application.
+## Homing projectile with trailing particles, snowflakes/sparks, impact VFX, and status application.
 
-const ImpactVFXScene = preload("res://scenes/vfx/impact_vfx.tscn")
+const ImpactVFX := preload("res://scripts/systems/impact_vfx.gd")
 
 var target: Node2D
 var damage: float = 10.0
@@ -15,7 +15,8 @@ var _color: Color = Color(1.15, 0.9, 0.4)
 
 var _trail: Line2D
 var _body: Polygon2D
-var _max_trail_points: int = 10
+var _particles: CPUParticles2D
+var _max_trail_points: int = 12
 
 
 func setup(p_target: Node2D, p_damage: float, p_speed: float, p_source: Node, p_is_frost: bool = false) -> void:
@@ -53,7 +54,7 @@ func _process(delta: float) -> void:
 
 	_update_trail()
 
-	if dist <= step or dist < 8.0:
+	if dist <= step or dist < 10.0:
 		_hit_target()
 		return
 
@@ -69,7 +70,10 @@ func _hit_target() -> void:
 		if target.has_method("apply_damage"):
 			target.apply_damage(damage, source_tower)
 
-		ImpactVFXScene.spawn(get_parent(), global_position, _color, 12)
+		if is_frost:
+			ImpactVFX.spawn_frost(get_parent(), global_position, 16)
+		else:
+			ImpactVFX.spawn(get_parent(), global_position, _color, 14)
 
 		if damage > 25.0:
 			GameState.shake_camera(3.0)
@@ -78,7 +82,10 @@ func _hit_target() -> void:
 
 
 func _explode_and_free() -> void:
-	ImpactVFXScene.spawn(get_parent(), global_position, _color * 0.7, 6)
+	if is_frost:
+		ImpactVFX.spawn_frost(get_parent(), global_position, 8)
+	else:
+		ImpactVFX.spawn(get_parent(), global_position, _color * 0.7, 6)
 	queue_free()
 
 
@@ -88,12 +95,13 @@ func _update_trail() -> void:
 	_trail.add_point(global_position)
 	if _trail.get_point_count() > _max_trail_points:
 		_trail.remove_point(0)
-	_trail.default_color = Color(_color.r, _color.g, _color.b, 0.65)
+	_trail.default_color = Color(_color.r, _color.g, _color.b, 0.75)
 
 
 func _build_visuals() -> void:
+	# Ribbon trail
 	_trail = Line2D.new()
-	_trail.width = 4.0 if is_frost else 3.2
+	_trail.width = 4.5 if is_frost else 3.5
 	_trail.default_color = Color(_color.r, _color.g, _color.b, 0.7)
 	_trail.top_level = true
 	_trail.z_index = 40
@@ -101,22 +109,39 @@ func _build_visuals() -> void:
 	_trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 	add_child(_trail)
 
+	# Particle emitter for sparks / snowflakes
+	_particles = CPUParticles2D.new()
+	_particles.amount = 12 if is_frost else 8
+	_particles.lifetime = 0.35
+	_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	_particles.emission_sphere_radius = 4.0
+	_particles.spread = 180.0
+	_particles.gravity = Vector2(0, 10 if is_frost else -5)
+	_particles.initial_velocity_min = 10.0
+	_particles.initial_velocity_max = 30.0
+	_particles.scale_amount_min = 1.8
+	_particles.scale_amount_max = 3.6
+	_particles.color = _color
+	_particles.z_index = 41
+	add_child(_particles)
+
+	# Projectile core body
 	_body = Polygon2D.new()
 	if is_frost:
 		_body.polygon = PackedVector2Array([
-			Vector2(0, -5), Vector2(11, 0), Vector2(0, 5), Vector2(-5, 0)
+			Vector2(0, -6), Vector2(12, 0), Vector2(0, 6), Vector2(-6, 0)
 		])
 	else:
 		_body.polygon = PackedVector2Array([
-			Vector2(12, 0), Vector2(-4, -3.5), Vector2(-1, 0), Vector2(-4, 3.5)
+			Vector2(14, 0), Vector2(-4, -4), Vector2(-1, 0), Vector2(-4, 4)
 		])
 	_body.color = _color
-	_body.z_index = 41
+	_body.z_index = 42
 	add_child(_body)
 
 	var glow := Polygon2D.new()
 	glow.polygon = _body.polygon
-	glow.color = Color(_color.r, _color.g, _color.b, 0.25)
-	glow.scale = Vector2(1.7, 1.7)
-	glow.z_index = 40
+	glow.color = Color(_color.r, _color.g, _color.b, 0.3)
+	glow.scale = Vector2(1.8, 1.8)
+	glow.z_index = 41
 	add_child(glow)

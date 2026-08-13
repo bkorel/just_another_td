@@ -3,6 +3,11 @@ extends Node2D
 ## Frost Tower: shoots ice crystals that slow enemies and boost support synergy.
 
 const ProjectileScene := preload("res://scenes/towers/projectile.tscn")
+const FeatTracker := preload("res://scripts/towers/feat_tracker.gd")
+const EvolutionDef := preload("res://scripts/towers/evolution_def.gd")
+const FeatDef := preload("res://scripts/towers/feat_def.gd")
+const UnitVisuals := preload("res://scripts/visual/unit_visuals.gd")
+const ImpactVFX := preload("res://scripts/systems/impact_vfx.gd")
 
 @export var tower_id: StringName = &"frost"
 @export var display_name: String = "Frost Tower"
@@ -21,31 +26,55 @@ var _cooldown: float = 0.0
 var _kills: int = 0
 var _shots_hit: int = 0
 var _slows_applied: int = 0
+var _visual_root: Node2D
 var _body: Polygon2D
 var _crystal: Polygon2D
+var _shards: Node2D
+var _aura: Line2D
 var _range_visual: Line2D
 var _selected: bool = false
+var _pulse: float = 0.0
 
 signal clicked(tower: Node2D)
 
 
 func _ready() -> void:
+	add_to_group("towers")
 	_build_visuals()
 	feats = FeatTracker.new()
 	feats.setup(_default_feats())
 	evolution_options = _default_evolutions()
 	feats.feat_unlocked.connect(_on_feat_unlocked)
-	add_to_group("towers")
+	_play_build_animation()
+
+
+func _play_build_animation() -> void:
+	if _visual_root == null:
+		return
+	_visual_root.scale = Vector2(0.2, 0.2)
+	_visual_root.position.y = 12.0
+	ImpactVFX.spawn_frost(get_parent(), global_position + Vector2(0, 14), 14)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_visual_root, "scale", Vector2(1.15, 0.88), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(_visual_root, "position:y", 0.0, 0.22).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(_visual_root, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
 
 
 func _process(delta: float) -> void:
+	_pulse += delta
+
+	# Idle orbiting shards & floating central crystal
+	if _shards:
+		_shards.rotation += delta * 1.8
+	if _crystal:
+		_crystal.position.y = sin(_pulse * 3.0) * 2.5
+	if _aura:
+		_aura.modulate.a = 0.4 + 0.25 * sin(_pulse * 2.2)
+
 	if GameState.phase != GameState.Phase.WAVE and GameState.phase != GameState.Phase.BUILD:
 		return
-
-	# Idle crystal rotation for juice
-	if _crystal:
-		_crystal.rotation += delta * 1.5
-
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if _cooldown > 0.0:
 		return
@@ -99,6 +128,14 @@ func apply_evolution(evo: EvolutionDef) -> bool:
 		_crystal.color = evo.body_color
 
 	_rebuild_range_visual()
+
+	# Grand evolution VFX & scale punch
+	ImpactVFX.spawn_evolution(get_parent(), global_position, evo.projectile_color)
+	GameState.shake_camera(4.5)
+	if _visual_root:
+		var tw := create_tween()
+		tw.tween_property(_visual_root, "scale", Vector2(1.3, 1.3), 0.15).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(_visual_root, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_ELASTIC)
 	return true
 
 
@@ -117,7 +154,7 @@ func register_hit() -> void:
 
 
 func report_wave_kill_share(share: float) -> void:
-	if share >= 0.30:
+	if share >= 0.3:
 		feats.add_progress(&"wave_dominance", 1.0)
 
 
@@ -126,17 +163,20 @@ func _on_feat_unlocked(feat_id: StringName) -> void:
 
 
 func _fire_at(target: Node2D) -> void:
-	# Recoil animation
 	if _crystal:
 		var tw := create_tween()
-		_crystal.scale = Vector2(1.3, 0.7)
-		tw.tween_property(_crystal, "scale", Vector2.ONE, 0.25)
+		_crystal.scale = Vector2(1.4, 0.7)
+		tw.tween_property(_crystal, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_ELASTIC)
+	if _shards:
+		_shards.scale = Vector2(1.35, 1.35)
+		var tw := create_tween()
+		tw.tween_property(_shards, "scale", Vector2.ONE, 0.25)
 
 	var proj: Node2D = ProjectileScene.instantiate()
-	proj.global_position = global_position
+	proj.global_position = global_position + Vector2(0, -6)
+	proj.setup(target, damage, projectile_speed, self, true)
 	proj.slow_factor = slow_factor
 	proj.slow_duration = slow_duration
-	proj.setup(target, damage, projectile_speed, self, true) # true = is_frost
 	get_tree().current_scene.add_child(proj)
 
 
@@ -175,6 +215,7 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	a.range_mul = 1.1
 	a.fire_rate_mul = 0.9
 	a.body_color = Color(0.35, 0.85, 1.25)
+	a.projectile_color = Color(0.6, 1.2, 1.5)
 
 	var b := EvolutionDef.new()
 	b.id = &"frostbite"
@@ -184,6 +225,7 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	b.range_mul = 1.0
 	b.fire_rate_mul = 1.3
 	b.body_color = Color(0.7, 0.55, 1.25)
+	b.projectile_color = Color(0.9, 0.7, 1.4)
 
 	var c := EvolutionDef.new()
 	c.id = &"blizzard"
@@ -193,6 +235,7 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	c.range_mul = 1.35
 	c.fire_rate_mul = 1.4
 	c.body_color = Color(0.85, 1.05, 1.35)
+	c.projectile_color = Color(1.0, 1.3, 1.5)
 
 	return [a, b, c]
 
@@ -208,8 +251,11 @@ func _feat(id: StringName, title: String, desc: String, target: float) -> FeatDe
 
 func _build_visuals() -> void:
 	var parts := UnitVisuals.build_frost(self)
+	_visual_root = parts["root"]
 	_body = parts["body"]
 	_crystal = parts["crystal"]
+	_shards = parts["shards"]
+	_aura = parts["aura"]
 	_range_visual = UnitVisuals.make_range_ring(
 		self,
 		attack_range,

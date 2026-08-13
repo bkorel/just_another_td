@@ -12,8 +12,8 @@ const PATH_STONE := Color("2a2420")
 const PATH_INNER := Color("1c1814")
 const PATH_GLOW := Color(0.92, 0.58, 0.22, 0.55)
 const PATH_EDGE := Color(0.78, 0.52, 0.28, 0.75)
-const GRASS_A := Color("15241c")
-const GRASS_B := Color("1a2c22")
+const GRASS_A := Color("2a5a38")
+const GRASS_B := Color("347844")
 const BASE_CORE := Color(1.15, 0.85, 0.35)
 const ASH_MOTE := Color(0.55, 0.42, 0.28, 0.35)
 
@@ -66,8 +66,13 @@ func _ready() -> void:
 
 
 func _load_font(path: String) -> Font:
+	var font := FontFile.new()
+	if font.load_dynamic_font(path) == OK:
+		return font
 	if ResourceLoader.exists(path):
-		return load(path) as Font
+		var loaded := load(path)
+		if loaded is Font:
+			return loaded
 	return ThemeDB.fallback_font
 
 

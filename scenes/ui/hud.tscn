@@ -37,7 +37,12 @@ theme_override_constants/margin_bottom = 8
 [node name="Row" type="HBoxContainer" parent="Root/TopBar/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 28
+theme_override_constants/separation = 24
+
+[node name="LevelLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+mouse_filter = 2
+text = "Map 1"
 
 [node name="GoldLabel" type="Label" parent="Root/TopBar/Margin/Row"]
 layout_mode = 2
@@ -59,7 +64,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 horizontal_alignment = 2
-text = "1/2 tower · B place · Space wave"
+text = "1 Archer · 2 Frost · 3 Mortar · Space wave"
 
 [node name="StatusLabel" type="Label" parent="Root"]
 layout_mode = 1
@@ -84,7 +89,7 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 16.0
 offset_top = -118.0
-offset_right = 560.0
+offset_right = 730.0
 offset_bottom = -42.0
 grow_vertical = 0
 mouse_filter = 2
@@ -103,19 +108,25 @@ mouse_filter = 2
 theme_override_constants/separation = 10
 
 [node name="ArcherBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
-custom_minimum_size = Vector2(150, 48)
+custom_minimum_size = Vector2(140, 48)
 layout_mode = 2
 mouse_filter = 0
 text = "Archer  $50"
 
 [node name="FrostBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
-custom_minimum_size = Vector2(150, 48)
+custom_minimum_size = Vector2(140, 48)
 layout_mode = 2
 mouse_filter = 0
 text = "Frost  $60"
 
+[node name="MortarBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
+custom_minimum_size = Vector2(150, 48)
+layout_mode = 2
+mouse_filter = 0
+text = "Mortar  $75"
+
 [node name="NextWaveBtn" type="Button" parent="Root/BuildPalette/Margin/Row"]
-custom_minimum_size = Vector2(170, 48)
+custom_minimum_size = Vector2(160, 48)
 layout_mode = 2
 mouse_filter = 0
 text = "Start Wave"
@@ -238,7 +249,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
-color = Color(0.03, 0.05, 0.05, 0.82)
+color = Color(0.03, 0.05, 0.05, 0.85)
 
 [node name="Center" type="CenterContainer" parent="Root/TitleOverlay"]
 layout_mode = 1
@@ -250,20 +261,20 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Card" type="PanelContainer" parent="Root/TitleOverlay/Center"]
-custom_minimum_size = Vector2(520, 340)
+custom_minimum_size = Vector2(560, 390)
 layout_mode = 2
 mouse_filter = 0
 
 [node name="Margin" type="MarginContainer" parent="Root/TitleOverlay/Center/Card"]
 layout_mode = 2
 theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 28
+theme_override_constants/margin_top = 26
 theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 28
+theme_override_constants/margin_bottom = 26
 
 [node name="VBox" type="VBoxContainer" parent="Root/TitleOverlay/Center/Card/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="Brand" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
 layout_mode = 2
@@ -277,22 +288,32 @@ horizontal_alignment = 1
 
 [node name="Blurb" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
 layout_mode = 2
-text = "Hold the lantern road. Complete feats in battle, then choose how each tower evolves."
+text = "Hold the siege road. Complete feats in battle, then choose how each tower evolves."
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Spacer" type="Control" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
-custom_minimum_size = Vector2(0, 12)
+[node name="LevelSelectorRow" type="HBoxContainer" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
 layout_mode = 2
-mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Level1Btn" type="Button" parent="Root/TitleOverlay/Center/Card/Margin/VBox/LevelSelectorRow"]
+custom_minimum_size = Vector2(230, 40)
+layout_mode = 2
+text = "Level 1: Lantern Road"
+
+[node name="Level2Btn" type="Button" parent="Root/TitleOverlay/Center/Card/Margin/VBox/LevelSelectorRow"]
+custom_minimum_size = Vector2(230, 40)
+layout_mode = 2
+text = "Level 2: Molten Gorge"
 
 [node name="PlayBtn" type="Button" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 text = "Begin Siege"
 
 [node name="ControlsHint" type="Label" parent="Root/TitleOverlay/Center/Card/Margin/VBox"]
 layout_mode = 2
-text = "1 Archer · 2 Frost · B place · Space wave · Esc deselect"
+text = "1 Archer · 2 Frost · 3 Mortar · B place · Space wave · Esc deselect"
 horizontal_alignment = 1
 autowrap_mode = 3
