@@ -1,8 +1,13 @@
 extends Node2D
 
-## Prototype archer tower: targets, shoots, tracks feats, applies evolutions.
+## Archer tower: aims at targets, shoots ember arrows with particles, tracks feats, applies evolutions.
 
 const ProjectileScene := preload("res://scenes/towers/projectile.tscn")
+const FeatTracker := preload("res://scripts/towers/feat_tracker.gd")
+const EvolutionDef := preload("res://scripts/towers/evolution_def.gd")
+const FeatDef := preload("res://scripts/towers/feat_def.gd")
+const UnitVisuals := preload("res://scripts/visual/unit_visuals.gd")
+const ImpactVFX := preload("res://scripts/systems/impact_vfx.gd")
 
 @export var tower_id: StringName = &"archer"
 @export var display_name: String = "Archer"
@@ -18,42 +23,67 @@ var applied_evolutions: Array[StringName] = []
 var _cooldown: float = 0.0
 var _kills: int = 0
 var _shots_hit: int = 0
+var _visual_root: Node2D
 var _body: Polygon2D
+var _accent: Polygon2D
+var _bow: Node2D
+var _aura: Line2D
 var _range_visual: Line2D
 var _selected: bool = false
+var _pulse: float = 0.0
 
 signal clicked(tower: Node2D)
 
 
 func _ready() -> void:
+	add_to_group("towers")
 	_build_visuals()
 	feats = FeatTracker.new()
 	feats.setup(_default_feats())
 	evolution_options = _default_evolutions()
 	feats.feat_unlocked.connect(_on_feat_unlocked)
-	add_to_group("towers")
+	_play_build_animation()
+
+
+func _play_build_animation() -> void:
+	if _visual_root == null:
+		return
+	_visual_root.scale = Vector2(0.2, 0.2)
+	_visual_root.position.y = 12.0
+	ImpactVFX.spawn_build_poof(get_parent(), global_position + Vector2(0, 14))
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_visual_root, "scale", Vector2(1.15, 0.88), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(_visual_root, "position:y", 0.0, 0.22).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(_visual_root, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
 
 
 func _process(delta: float) -> void:
+	_pulse += delta
+	if _accent:
+		_accent.modulate = Color(1.0, 1.0, 1.0, 0.75 + 0.25 * sin(_pulse * 3.5))
+	if _aura:
+		_aura.modulate.a = 0.35 + 0.18 * sin(_pulse * 2.0)
+
+	var target := _find_target()
+	if target != null and _bow != null:
+		var target_angle := (target.global_position - global_position).angle()
+		_bow.rotation = lerp_angle(_bow.rotation, target_angle, delta * 12.0)
+
 	if GameState.phase != GameState.Phase.WAVE and GameState.phase != GameState.Phase.BUILD:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if _cooldown > 0.0:
 		return
-	var target := _find_target()
 	if target == null:
 		return
 	_fire_at(target)
 	_cooldown = fire_interval
 
 
-func _input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -> void:
-	# Used if Area2D child forwards; also handled via pick in level.
-	pass
-
-
 func try_select_at(world_pos: Vector2) -> bool:
-	if global_position.distance_to(world_pos) <= 22.0:
+	if global_position.distance_to(world_pos) <= 24.0:
 		set_selected(true)
 		clicked.emit(self)
 		return true
@@ -81,9 +111,21 @@ func apply_evolution(evo: EvolutionDef) -> bool:
 	attack_range *= evo.range_mul
 	fire_interval = maxf(0.15, fire_interval / evo.fire_rate_mul)
 	applied_evolutions.append(evo.id)
-	if _body:
+
+	if _accent:
+		_accent.color = evo.body_color
+	elif _body:
 		_body.color = evo.body_color
+
 	_rebuild_range_visual()
+
+	# Grand evolution VFX & scale punch
+	ImpactVFX.spawn_evolution(get_parent(), global_position, evo.projectile_color)
+	GameState.shake_camera(4.5)
+	if _visual_root:
+		var tw := create_tween()
+		tw.tween_property(_visual_root, "scale", Vector2(1.3, 1.3), 0.15).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(_visual_root, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_ELASTIC)
 	return true
 
 
@@ -93,7 +135,6 @@ func register_kill(enemy: Node) -> void:
 	feats.add_progress(&"kills_25", 1.0)
 	if enemy and enemy.get("is_elite"):
 		feats.add_progress(&"elite_executions", 1.0)
-	# Lane/wave share is updated by WaveManager / Level via report_wave_share.
 
 
 func register_hit() -> void:
@@ -102,7 +143,6 @@ func register_hit() -> void:
 
 
 func report_wave_kill_share(share: float) -> void:
-	# share 0..1 among towers that scored kills this wave
 	if share >= 0.35:
 		feats.add_progress(&"wave_dominance", 1.0)
 
@@ -112,14 +152,19 @@ func _on_feat_unlocked(feat_id: StringName) -> void:
 
 
 func _fire_at(target: Node2D) -> void:
-	if _body:
+	if _bow:
+		# Recoil bow kick
 		var tw := create_tween()
-		_body.scale = Vector2(1.2, 0.8)
-		tw.tween_property(_body, "scale", Vector2.ONE, 0.2)
+		_bow.scale = Vector2(0.7, 1.3)
+		tw.tween_property(_bow, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK)
+	elif _body:
+		var tw := create_tween()
+		_body.scale = Vector2(1.2, 0.85)
+		tw.tween_property(_body, "scale", Vector2.ONE, 0.18)
 
 	var proj: Node2D = ProjectileScene.instantiate()
-	proj.global_position = global_position
-	proj.setup(target, damage, projectile_speed, self)
+	proj.global_position = global_position + Vector2(0, -6)
+	proj.setup(target, damage, projectile_speed, self, false)
 	get_tree().current_scene.add_child(proj)
 
 
@@ -154,32 +199,32 @@ func _default_evolutions() -> Array[EvolutionDef]:
 	var a := EvolutionDef.new()
 	a.id = &"marksman"
 	a.title = "Marksman"
-	a.description = "+40% damage, slightly less range."
+	a.description = "+40% damage, sniper precision."
 	a.damage_mul = 1.4
-	a.range_mul = 0.9
-	a.fire_rate_mul = 1.0
-	a.body_color = Color(0.55, 0.35, 0.25)
-	a.projectile_color = Color(1.0, 0.75, 0.35)
+	a.range_mul = 0.95
+	a.fire_rate_mul = 1.05
+	a.body_color = Color(0.95, 0.55, 0.28)
+	a.projectile_color = Color(1.3, 0.9, 0.4)
 
 	var b := EvolutionDef.new()
 	b.id = &"ballista"
 	b.title = "Ballista"
-	b.description = "Slower shots, much higher damage."
-	b.damage_mul = 2.0
-	b.range_mul = 1.1
+	b.description = "Heavy piercing bolts with massive damage."
+	b.damage_mul = 2.1
+	b.range_mul = 1.15
 	b.fire_rate_mul = 0.65
-	b.body_color = Color(0.3, 0.32, 0.45)
-	b.projectile_color = Color(0.7, 0.8, 1.0)
+	b.body_color = Color(0.65, 0.42, 0.85)
+	b.projectile_color = Color(1.1, 0.7, 1.4)
 
 	var c := EvolutionDef.new()
 	c.id = &"scouts_eye"
 	c.title = "Scout's Eye"
-	c.description = "Faster attacks, wider range."
-	c.damage_mul = 0.9
-	c.range_mul = 1.25
-	c.fire_rate_mul = 1.35
-	c.body_color = Color(0.25, 0.5, 0.45)
-	c.projectile_color = Color(0.55, 1.0, 0.75)
+	c.description = "Rapid fire & sweeping range."
+	c.damage_mul = 0.95
+	c.range_mul = 1.3
+	c.fire_rate_mul = 1.45
+	c.body_color = Color(0.35, 0.9, 0.65)
+	c.projectile_color = Color(0.6, 1.3, 0.85)
 
 	return [a, b, c]
 
@@ -194,50 +239,19 @@ func _feat(id: StringName, title: String, desc: String, target: float) -> FeatDe
 
 
 func _build_visuals() -> void:
-	# Unmistakable marker (Sprite2D) — Polygon2D alone was easy to miss under the ghost.
-	var img := Image.create(36, 36, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1.0, 0.85, 0.1, 1.0))
-	for x in 36:
-		img.set_pixel(x, 0, Color.BLACK)
-		img.set_pixel(x, 35, Color.BLACK)
-		img.set_pixel(0, x, Color.BLACK)
-		img.set_pixel(35, x, Color.BLACK)
-	var sprite := Sprite2D.new()
-	sprite.texture = ImageTexture.create_from_image(img)
-	sprite.z_index = 100
-	add_child(sprite)
-
-	_body = Polygon2D.new()
-	_body.polygon = PackedVector2Array([
-		Vector2(0, -22), Vector2(18, 12), Vector2(0, 6), Vector2(-18, 12)
-	])
-	_body.color = Color(1.0, 0.75, 0.15)
-	_body.z_index = 101
-	add_child(_body)
-
-	var core := Polygon2D.new()
-	core.polygon = PackedVector2Array([
-		Vector2(-6, -6), Vector2(6, -6), Vector2(6, 6), Vector2(-6, 6)
-	])
-	core.color = Color(1.0, 1.0, 0.5)
-	core.z_index = 102
-	add_child(core)
-
-	_range_visual = Line2D.new()
-	_range_visual.width = 2.0
-	_range_visual.default_color = Color(1.0, 0.9, 0.3, 0.55)
-	_range_visual.visible = false
-	_range_visual.z_index = 99
-	add_child(_range_visual)
+	var parts := UnitVisuals.build_archer(self)
+	_visual_root = parts["root"]
+	_body = parts["body"]
+	_accent = parts["accent"]
+	_bow = parts["bow"]
+	_aura = parts["aura"]
+	_range_visual = UnitVisuals.make_range_ring(
+		self,
+		attack_range,
+		Color(VisualTheme.EMBER.r, VisualTheme.EMBER.g, VisualTheme.EMBER.b, 0.5)
+	)
 	_rebuild_range_visual()
 
 
 func _rebuild_range_visual() -> void:
-	if _range_visual == null:
-		return
-	var pts := PackedVector2Array()
-	var steps := 48
-	for i in steps + 1:
-		var a := TAU * float(i) / float(steps)
-		pts.append(Vector2(cos(a), sin(a)) * attack_range)
-	_range_visual.points = pts
+	UnitVisuals.rebuild_range_ring(_range_visual, attack_range)

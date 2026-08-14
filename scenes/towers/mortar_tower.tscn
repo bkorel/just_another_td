@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://mortar_tower"]
+
+[ext_resource type="Script" path="res://scripts/towers/mortar_tower.gd" id="1_mortar"]
+
+[node name="MortarTower" type="Node2D"]
+script = ExtResource("1_mortar")

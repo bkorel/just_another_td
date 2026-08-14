@@ -2,6 +2,9 @@ extends RefCounted
 
 ## Unit tests for FeatTracker and evolution points accumulation.
 
+const FeatTracker := preload("res://scripts/towers/feat_tracker.gd")
+const FeatDef := preload("res://scripts/towers/feat_def.gd")
+
 
 static func run_all() -> Array[Dictionary]:
 	var results: Array[Dictionary] = []

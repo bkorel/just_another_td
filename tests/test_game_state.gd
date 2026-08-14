@@ -56,4 +56,7 @@ static func _test_placement_type_and_cost() -> Dictionary:
 	GameState.set_placement_type(&"frost")
 	var pass_frost: bool = (GameState.get_current_placement_cost() == GameState.FROST_COST)
 
-	return { "name": "GameState Tower Selection & Costs", "passed": pass_archer and pass_frost }
+	GameState.set_placement_type(&"mortar")
+	var pass_mortar: bool = (GameState.get_current_placement_cost() == GameState.MORTAR_COST)
+
+	return { "name": "GameState Tower Selection & Costs", "passed": pass_archer and pass_frost and pass_mortar }

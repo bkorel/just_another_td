@@ -123,8 +123,8 @@ func _spawn_enemy_type(type_id: int, hp_scale: float, speed_scale: float) -> voi
 	if enemy_path == null:
 		return
 	var enemy: PathFollow2D = EnemyScene.instantiate()
-	enemy_path.add_child(enemy)
 	enemy.setup_type(type_id, hp_scale, speed_scale)
+	enemy_path.add_child(enemy)
 	_alive += 1
 	enemy.died.connect(func(e, killer): notify_enemy_died(e, killer))
 	enemy.leaked.connect(func(e): notify_enemy_leaked(e))
